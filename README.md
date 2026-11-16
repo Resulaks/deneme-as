@@ -8,10 +8,8 @@ Tek sayfalık, tamamen istemci tarafında çalışan sipariş sitesi. Sunucu vey
 .
 ├── public/
 │   └── index.html     # Site (menü, sepet, WhatsApp siparişi, yönetim paneli)
-├── public/firebase-config.js  # Firebase ve Google Haritalar anahtarları
+├── public/firebase-config.js  # Firebase bağlantı bilgileri
 ├── firestore.rules    # Firestore güvenlik kuralları
-├── firebase.json / .firebaserc  # Firebase CLI ayarları (functions + kurallar)
-├── functions/         # Müşteriye otomatik SMS / WhatsApp (isteğe bağlı, aşağıya bakın)
 ├── render.yaml        # Render Blueprint (otomatik kurulum)
 ├── .gitignore
 └── README.md
@@ -68,58 +66,13 @@ Yönetici girişi artık Firebase e-posta/şifresiyle yapılır; koddaki `admin 
 ## Müşteri tarafı
 
 - Sağ üstteki **📍 Adres** düğmesinden **birden fazla adres** (Ev, İş…) eklenir, seçilir, düzenlenir ve silinir. Adresler yalnızca müşterinin cihazında (tarayıcı yerel depolaması) tutulur, sunucuya gönderilmez.
-- **Haritadan konum seç:** OpenStreetMap haritasında işaretçi sürüklenir ya da haritaya dokunulur. İlçe, mahalle ve sokak alanları işaretlenen konumdan otomatik dolar. Google Haritalar bağlantısı ya da koordinat (ör. `40.91, 38.70`) yapıştırılabilir. `GMAPS_KEY` tanımlıysa harita ve adres arama Google Haritalar ile çalışır, tanımlı değilse ücretsiz OpenStreetMap'e düşer.
+- **Haritadan konum seç:** OpenStreetMap haritasında işaretçi sürüklenir ya da haritaya dokunulur. İlçe, mahalle ve sokak alanları işaretlenen konumdan otomatik dolar. Google Haritalar bağlantısı ya da koordinat (ör. `40.91, 38.70`) yapıştırılabilir. Google'ın harita bileşeni API anahtarı ve faturalandırma gerektirdiği için ücretsiz OpenStreetMap kullanılır.
 - Sepet iki adımlıdır: 1) ürünleri düzenle (adet, seçenek, not), 2) teslimat ve ödeme.
 
 > Bu özellikler için `firestore.rules` içeriğinin güncel halini Firebase'e yayınlamanız gerekir (`settings` koleksiyonu eklendi).
 
 ## Notlar
 
-- **Firebase bağlıyken** sipariş doğrudan dükkana (yönetici paneline) düşer; müşteri WhatsApp açmaz, siparişini sitede canlı takip eder. Kayıt başarısız olursa müşteriye "WhatsApp ile gönder" seçeneği sunulur.
-- **Firebase yokken (yerel mod)** sipariş yalnızca müşterinin gönderdiği WhatsApp mesajıyla dükkana ulaşır.
+- Müşteri siparişi WhatsApp'a da gönderilir; Firebase bağlıysa ayrıca veritabanına kaydedilir.
 - Firebase ayarlanmazsa site Yerel mod'da çalışır: veriler yalnızca o tarayıcıda saklanır.
 - Menüyü herkes için değiştirmek: yönetici panelinden Ürünler sekmesi (Firebase bağlıysa) ya da koddaki `MENU` listesi.
-
-## Mesafeye göre minimum sepet tutarı
-
-Yönetici paneli → **Dükkan** → **Mesafeye göre minimum sepet**: kademeler eklenir, örn. `10 km’ye kadar ₺250`, `20 km’ye kadar ₺500`.
-
-- Müşterinin adresi dükkana ne kadar uzaksa o kademenin tutarı geçerli olur. Son kademeden uzak adreslerde son kademenin tutarı uygulanır.
-- Sitedeki "Min." etiketi, sepet uyarıları ve adres kartları müşterinin seçtiği adrese göre değişir. Adres henüz yoksa aralık ("₺250–₺500, adresinize göre") gösterilir.
-- Mesafe belli değilken sepet en düşük kademenin altındaysa ilerlenemez; kesin tutar adres doğrulanınca kontrol edilir.
-- Kademe yoksa **Teslimat ve ödeme** bölümündeki genel minimum sepet tutarı kullanılır. Kademeler için dükkan konumu girilmiş olmalıdır; mesafe kuş uçuşu hesaplanır. Teslimat yarıçapı (km) ayrı bir sınırdır ve aynı şekilde çalışmaya devam eder.
-
-## Sipariş takibi ve müşteri bildirimleri
-
-1. Müşteri **Siparişi Gönder**'e basınca sipariş sistemde kaydolur ve doğrudan dükkan paneline düşer. Müşteri WhatsApp açmaz.
-2. Müşteri ekranda sipariş numarasını ve canlı durumu görür (Alındı → Hazırlanıyor → Yolda → Teslim edildi). Sayfada "📦 Siparişim" düğmesi kalır; sayfa yenilense bile 24 saat içindeki siparişler takip edilir.
-3. Dükkan durumu değiştirince müşteriye sayfada bildirim çıkar (ses, titreşim ve izin verdiyse tarayıcı bildirimi). Bu sadece sayfa açıkken/arka plandayken çalışır; sayfa kapalıyken haber vermek için aşağıdaki otomatik SMS/WhatsApp servisi gerekir.
-4. Panelde her siparişte **📲 Müşteriye yaz** düğmesi vardır: müşteriye güncel durum mesajı hazır olarak WhatsApp'ta açılır (dükkanın kendi telefonundan, tek dokunuşla).
-
-> Sipariş kimliği tahmin edilemeyen rastgele bir koddur. Kurallar, kimliği bilen müşterinin yalnızca kendi siparişini okumasına izin verir; sipariş listesi, güncelleme ve silme yalnızca yöneticidedir. Bunun çalışması için `firestore.rules` dosyasını yeniden **Publish** etmeniz gerekir.
-
-## Müşteriye otomatik SMS / WhatsApp (isteğe bağlı)
-
-Sipariş oluşunca ve durumu değişince dükkan adına müşteriye otomatik mesaj gider (Yeni: "alındı", Hazırlanıyor, Yolda, Teslim edildi, İptal). Statik bir site mesaj gönderemediği için küçük bir sunucu tarafı servisi (Firebase Cloud Functions, `functions/` klasörü) kullanılır.
-
-**Gerekenler**
-- Firebase **Blaze** (kullandıkça öde) planı. Kredi kartı ister; küçük hacimde ücretsiz kotalar içinde kalır.
-- Bilgisayarda Node.js 20 veya üstü.
-- Bir mesaj kanalı hesabı (ücretlidir, kullanım başına faturalanır):
-  - **SMS:** Netgsm hesabı, API kullanıcısı ve onaylı mesaj başlığı.
-  - **WhatsApp:** Meta Business hesabı + WhatsApp Business Cloud API numarası + onaylı şablon. Şablon adı `siparis_durumu`, dili Türkçe, kategorisi *Utility*, gövdesi:
-    `Merhaba {{1}}, {{2}} bilgilendirmesi: {{3}} Teşekkür ederiz.`
-
-**Kurulum**
-1. `npm install -g firebase-tools` ardından `firebase login`.
-2. Repo klasöründe: `cd functions && npm install && cd ..`
-3. `functions/.env.example` dosyasını `functions/.env` olarak kopyalayın ve doldurun (kanal, anahtarlar, bölge). Bu dosya GitHub'a gönderilmez.
-4. `firebase deploy --only functions,firestore:rules`
-5. Yönetici paneli → **Dükkan** → **Müşteri bildirimleri** kutusunu işaretleyip kaydedin. (Kutu kapalıyken hiçbir mesaj gönderilmez; kredi bittiğinde buradan durdurabilirsiniz.)
-6. Test siparişi verin. Panelde siparişin altında "Müşteriye SMS gönderildi" ya da hata sebebi görünür. Ayrıntılı kayıtlar için `firebase functions:log`.
-
-**Not:** `FUNCTION_REGION`, Firestore konumunuzla uyumlu olmalıdır (`eur3` → `europe-west1`, `nam5` → `us-central1`, tek bölge ise aynısı).
-
-## Google Haritalar anahtarı
-
-`public/firebase-config.js` içindeki `GMAPS_KEY` alanına [Google Cloud](https://console.cloud.google.com) üzerinden alınan anahtar yazılır. **Maps JavaScript API** ve **Geocoding API** etkin olmalıdır. Anahtar tarayıcıda görünür; kötüye kullanılmaması için anahtar ayarlarında *Web sitesi (HTTP referrer)* kısıtlamasına sitenizin adresini ekleyin ve *API kısıtlaması*nı yalnızca bu iki API'ye bırakın. Anahtar boşsa harita OpenStreetMap'e düşer.

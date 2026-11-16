@@ -1,0 +1,7 @@
+{
+  "name": "siparis-testleri",
+  "private": true,
+  "description": "Sipariş sitesi için otomatik testler (sahte tarayıcı: jsdom)",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "jsdom": "^24.0.0" }
+}

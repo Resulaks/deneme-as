@@ -2,10 +2,24 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Yonetici = e-posta/sifre ile giris yapmis herkes
+    // ---------------------------------------------------------------------
+    // YONETICI
+    // 1) Firebase Console > Authentication > Settings > User actions bolumunden
+    //    "Enable create (sign-up)" secenegini KAPATIN. Aksi halde internetteki herkes
+    //    kendine hesap acip yonetici yetkisi alabilir. Yoneticileri sadece siz
+    //    Authentication > Users > "Add user" ile eklersiniz.
+    // 2) Asagidaki listeye yonetici hesaplarinin UID'sini yazin
+    //    (Authentication > Users tablosundaki "User UID" sutunu), ornek:
+    //      return ['k3JxQ9AbCdEfGhIjKl', 'ikinciYoneticiUid'];
+    //    Liste BOS birakilirsa sifreyle giris yapan her hesap yonetici sayilir.
+    // ---------------------------------------------------------------------
+    function adminUids() {
+      return [];
+    }
     function isAdmin() {
       return request.auth != null
-        && request.auth.token.firebase.sign_in_provider == 'password';
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && (adminUids().size() == 0 || request.auth.uid in adminUids());
     }
 
     // Siparis alimi kapatildiysa (settings/shop.closed = true) yeni siparis yazilamaz
@@ -14,10 +28,54 @@ service cloud.firestore {
       return !exists(p) || get(p).data.get('closed', false) != true;
     }
 
+    // Metin alani yoksa gecerli; varsa metin olmali ve sinirin altinda olmali
+    function strOk(d, k, max) {
+      return !(k in d) || (d[k] is string && d[k].size() <= max);
+    }
+
+    // Siparis numarasi (no) varsa, ayni islemde sayacin yazdigi sayiya esit olmali
+    // ve sayac bu islemle degismis olmali (numara tahmin/kopya edilemez).
+    function orderNoOk(d) {
+      let c = /databases/$(database)/documents/counters/orders;
+      return !('no' in d)
+        || (d.no is int && getAfter(c).data.n == d.no && (!exists(c) || get(c).data.n != d.no));
+    }
+
     // Dukkan bilgileri: herkes okur, sadece yonetici degistirir
     match /settings/{id} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // Siparis sayaci: musteri sayaci yalnizca TAM 1 artirabilir (siparisle ayni islemde);
+    // sifirlama/geri alma ve silme sadece yonetici.
+    match /counters/{id} {
+      allow get: if true;
+      allow create: if isAdmin()
+        || (id == 'orders' && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1);
+      allow update: if isAdmin()
+        || (id == 'orders' && request.resource.data.keys().hasOnly(['n'])
+            && request.resource.data.n is int && request.resource.data.n == resource.data.n + 1);
+      allow list, delete: if isAdmin();
+    }
+
+    // Indirim kodlari: musteri tek bir kodu ADIYLA sorgulayabilir (get),
+    // ama listeleyemez; yazma/listeleme sadece yonetici
+    match /coupons/{code} {
+      allow get: if true;
+      allow list, write: if isAdmin();
+    }
+
+    // Sadakat puanlari: musteri kendi telefonuyla tek belgeyi okuyabilir;
+    // puan ekleme/dusme sadece yonetici
+    match /loyalty/{ph} {
+      allow get: if true;
+      allow list, write: if isAdmin();
+    }
+
+    // Kuryeler (isim + telefon): yalnizca yonetici okuyup yazabilir
+    match /couriers/{id} {
+      allow read, write: if isAdmin();
     }
 
     match /products/{id} {
@@ -31,11 +89,23 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 120
         && request.resource.data.total is number
+        && request.resource.data.total >= 0
+        && request.resource.data.total <= 100000
         && request.resource.data.items is list
-        && request.resource.data.items.size() <= 60;
-      // Sipariş takibi: kimliği (tahmin edilemez, 24+ karakter) bilen müşteri yalnızca kendi siparişini okuyabilir.
-      // Sipariş listesini okumak, güncellemek ve silmek yalnızca yöneticidedir.
-      allow get: if isAdmin() || id.size() >= 24;
+        && request.resource.data.items.size() >= 1
+        && request.resource.data.items.size() <= 60
+        && strOk(request.resource.data, 'phone', 30)
+        && strOk(request.resource.data, 'addr', 500)
+        && strOk(request.resource.data, 'pay', 160)
+        && strOk(request.resource.data, 'note', 500)
+        && strOk(request.resource.data, 'coupon', 60)
+        && !('cid' in request.resource.data)
+        && !('cn' in request.resource.data)
+        && !('cAt' in request.resource.data)
+        && orderNoOk(request.resource.data);
+      // Musteri kendi siparisinin durumunu tek tek (get) okuyabilir. Siparis kimligi
+      // tahmin edilemez (rastgele), listelemek ise yalnizca yonetici yapabilir.
+      allow get: if true;
       allow list, update, delete: if isAdmin();
     }
   }
