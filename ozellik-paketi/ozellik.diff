@@ -1,0 +1,485 @@
+--- patched.html	2026-11-15 11:24:58.748736428 +0000
++++ patched2.html	2026-11-18 00:44:26.306265770 +0000
+@@ -14,6 +14,21 @@
+   <div style="text-align:center;margin:28px 0 80px"><button class="admlink" onclick="openAdmin()">🔒 Yönetici girişi</button></div>
+ </div>
+ 
++<style>
++.omode{margin:4px 0 8px}.omode .pk{margin:4px 0 6px}.omode .pkb:disabled{cursor:not-allowed}
++.frb{margin:12px 0 4px;padding:10px 12px;border:1px solid var(--br);border-radius:12px;background:var(--card)}
++.frt{font-size:14px;margin-bottom:8px}
++.frp{height:8px;border-radius:6px;background:var(--br);overflow:hidden}
++.frp i{display:block;height:100%;background:var(--ac,#e11d48);border-radius:6px;transition:width .3s}
++.sg{margin:12px 0 4px}.sgr{display:flex;gap:8px;overflow-x:auto;padding:6px 0}
++.sgi{flex:0 0 auto;min-width:104px;max-width:150px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px;border:1px solid var(--br);border-radius:12px;background:var(--card);color:var(--tx);font:inherit;font-size:13px;cursor:pointer;text-align:center}
++.sgi span{font-size:22px}.sgi small{color:var(--mu)}
++s.old{color:var(--mu);font-size:.82em;font-weight:400;margin-right:4px}
++.svb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;background:#15803d;color:#fff;font-size:11px;font-weight:700;vertical-align:middle}
++.mbs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px}
++.mb{padding:3px 9px;border-radius:12px;font-size:12px;font-weight:700}
++.mb.pk{background:#0ea5e9;color:#fff}.mb.at{background:#f59e0b;color:#111}
++</style>
+ <div id="closedbar" role="alert"></div>
+ 
+ <button class="orb" id="orbtn" onclick="openOrders()" aria-label="Siparişlerim" title="Siparişlerim" data-tip="Siparişlerim">🧾</button>
+@@ -127,7 +142,7 @@
+     var rows="";
+     g.i.forEach(function(x,xi){
+       if(x.n.toLocaleLowerCase("tr").indexOf(f)<0)return;
+-      rows+='<div class="it'+(x.soldout?' so':'')+'"'+(x.soldout?'':' onclick="openItem('+gi+','+xi+')"')+'><div class="em">'+(x.img?'<img src="'+esc(x.img)+'" alt="" loading="lazy" decoding="async">':esc(x.e))+'</div><div class="in"><b>'+esc(x.n)+'</b><small>'+esc(x.d)+'</small><span class="pr">'+tl(x.p)+'</span></div>'+(x.soldout?'<span class="sob">Tükendi</span>':'<button class="add" aria-label="Seç">+</button>')+'</div>';
++      rows+='<div class="it'+(x.soldout?' so':'')+'"'+(x.soldout?'':' onclick="openItem('+gi+','+xi+')"')+'><div class="em">'+(x.img?'<img src="'+esc(x.img)+'" alt="" loading="lazy" decoding="async">':esc(x.e))+'</div><div class="in"><b>'+esc(x.n)+'</b><small>'+esc(x.d)+'</small><span class="pr">'+(+x.old>+x.p?'<s class="old">'+tl(+x.old)+'</s>':'')+tl(x.p)+'</span>'+(+x.old>+x.p?'<span class="svb">%'+Math.round((1-x.p/x.old)*100)+' avantaj</span>':'')+'</div>'+(x.soldout?'<span class="sob">Tükendi</span>':'<button class="add" aria-label="Seç">+</button>')+'</div>';
+     });
+     if(rows)h+='<h2 id="g'+gi+'">'+esc(g.c)+'</h2><div class="rows">'+rows+'</div>';
+   });
+@@ -196,7 +211,7 @@
+ function drawCart(){
+   var h="";cart.forEach(function(l,i){var x=MENU[l.gi].i[l.xi],d=det(l);
+     h+='<div class="ci"><div class="n"><b>'+esc(x.n)+'</b>'+(d.length?'<small>'+esc(d.join(" · "))+'</small>':'')+''+(x.soldout?'<span class="sold">⚠ Tükendi — lütfen sepetten çıkarın</span>':'<button class="sm" style="margin-top:6px" onclick="editLine('+i+')">✎ Düzenle</button>')+'</div><span class="q"><button onclick="chg('+i+',-1)">−</button>'+l.q+'<button onclick="chg('+i+',1)">+</button></span><b style="min-width:60px;text-align:right">'+tl(l.u*l.q)+'</b></div>'});
+-  $("cl").innerHTML=h||'<p style="color:var(--mu)">Sepetiniz boş.</p>';
++  $("cl").innerHTML=h?h+freeBarHtml()+suggHtml():'<p style="color:var(--mu)">Sepetiniz boş.</p>';
+   drawTot();
+   if(!cart.length)closeCart();
+ }
+@@ -226,7 +241,7 @@
+   var p=winOf(H[(ti+6)%7]);                              /* dünden gece yarısını aşan vardiya */
+   return !!(p&&p[1]<p[0]&&mi<p[1]);
+ }
+-function isClosed(){return !!(CFG&&CFG.closed)||(hoursOn()&&HRSOK&&!openNow())}
++function isClosed(){return !!(CFG&&CFG.closed)||(hoursOn()&&HRSOK&&!openNow()&&!(CFG&&CFG.sched))}
+ function hoursTodayTxt(){var h=INFO.hours[(new Date().getDay()+6)%7];return h&&h[1]?h[1]+"–"+h[2]:""}
+ function nextOpenTxt(){
+   var H=INFO.hours,n=new Date(),ti=(n.getDay()+6)%7,mi=n.getHours()*60+n.getMinutes();
+@@ -251,7 +266,7 @@
+     b.style.display="block";b.textContent=man?"⛔ Şu an sipariş alınmıyor":"⛔ İşletmemiz kapalı"+(nx?" · Açılış: "+nx:"");
+     n.innerHTML='<b>'+(man?'⛔ Şu an sipariş alamıyoruz':'⛔ İşletmemiz şu an kapalı')+'</b><span>'+esc(man?(CFG.msg||"Yoğunluk nedeniyle şu an sipariş alamıyoruz. Lütfen daha sonra tekrar deneyin."):("Açılış: "+(nx||"-")+(ht?" · Bugünkü çalışma saatleri "+ht:"")))+'</span><small>Menüyü inceleyebilirsiniz, ancak kapalıyken sepete ürün eklenemez ve sipariş verilemez. Mevcut siparişinizi takip edebilirsiniz.</small>';
+     n.style.display="block";
+-  }else{b.style.display="none";b.textContent="";n.style.display="none";n.innerHTML=""}
++  }else if(hoursOn()&&HRSOK&&!openNow()&&CFG&&CFG.sched&&!(CFG&&CFG.closed)){b.style.display="none";b.textContent="";n.innerHTML='<b>🗓 İşletmemiz şu an kapalı</b><span>Açılış: '+esc(nextOpenTxt()||"-")+'</span><small>İleri tarihli sipariş verebilirsiniz: ürünleri sepete ekleyin, ödeme adımında teslim gün ve saatini seçin.</small>';n.style.display="block"}else{b.style.display="none";b.textContent="";n.style.display="none";n.innerHTML=""}
+   document.body.classList.toggle("closed",cl);
+   if(cl&&was!==true){closeItem();closeCart();if(was===false)toast("⛔ İşletmemiz kapandı. Yeni sipariş alınmıyor.",5000)}
+   if(was!==cl){upd();if(typeof drawCbar==="function")drawCbar()}
+@@ -681,8 +696,8 @@
+   return '<div class="pk">'+ADDRS.map(function(a){return '<button class="pkb'+(a.id===CURID?' on':'')+'" onclick="pickAddr(\''+a.id+'\')">'+esc(a.label||"Adres")+'</button>'}).join("")+'<button class="pkb'+(CURID?'':' on')+'" onclick="pickAddr(null)">+ Yeni adres</button></div>';
+ }
+ function renderCform(){
+-  $("cform").innerHTML=addrPicker()+addrForm("c_");fillAddr("c_");covUI();lyBind();$("rem").checked=!!CURID;
+-  if((covOn()||zonesOn())&&ADDR.lat==null&&ADDR.ilce&&ADDR.mah&&ADDR.sok)verifyAddr("c_",true);
++  $("cform").innerHTML=ordModeHtml()+(isPick()?pickForm():addrPicker()+addrForm("c_"));fillAddr("c_");covUI();lyBind();$("rem").checked=!!CURID;
++  if(!isPick()&&(covOn()||zonesOn())&&ADDR.lat==null&&ADDR.ilce&&ADDR.mah&&ADDR.sok)verifyAddr("c_",true);
+ }
+ function pickAddr(id){
+   if(id)selAddr(id);else{ADDR=Object.assign({},BLANK,{nm:ADDR.nm,ph:ADDR.ph});CURID=null;updateChip()}
+@@ -691,6 +706,7 @@
+ function showStep(n){
+   $("cstep1").style.display=n===1?"block":"none";$("cstep2").style.display=n===2?"block":"none";
+   if(n===2){
++    if(!pickOn())ORDM.t="delivery";if(!schedOn())ORDM.when="now";else if(mustSched())ORDM.when="later";
+     renderCform();renderSum2();renderCp();revalCp();payUI();lyFetch();
+   }
+   var sh=document.querySelector("#ov2 .sh");if(sh)sh.scrollTop=0;
+@@ -702,6 +718,108 @@
+   var pr=pricing(t.s);if(pr.block){alert("Minimum sipariş tutarı "+tl(pr.min)+(pr.z&&pr.km!=null?" ("+kmTxt(pr.km)+" km için)":"")+".");return}
+   showStep(2);
+ }
++/* ===== GEL-AL, İLERİ TARİHLİ / TOPLU SİPARİŞ, ÜCRETSİZ TESLİMAT, SEPETTE ÖNERİ ===== */
++var ORDM={t:"delivery",when:"now",at:0,day:0};
++function pickOn(){return !!(CFG&&CFG.pickup)}
++function isPick(){return ORDM.t==="pickup"&&pickOn()}
++function schedOn(){return !!(CFG&&CFG.sched)}
++function hoursClosed(){return hoursOn()&&HRSOK&&!openNow()}
++function freeFrom(){return +(CFG&&CFG.freeFrom)||0}
++function bulkOn(){return schedOn()&&(+CFG.bulkQty>0)&&sum().n>=+CFG.bulkQty}
++function leadMin(){return bulkOn()?(+CFG.bulkLead||120):(+CFG.schedLead||0)}
++function mustSched(){return schedOn()&&(hoursClosed()||bulkOn())}
++function zp2(n){return(n<10?"0":"")+n}
++function fmtLead(m){return m>=60&&m%60===0?(m/60)+" saat":m+" dk"}
++function dayWin(d){
++  var H=INFO.hours,ti=(d.getDay()+6)%7,t;
++  if(!H||H.length<7||!H.some(function(x){return x&&x[1]&&x[2]}))t=[600,1320];
++  else{t=winOf(H[ti]);if(!t)return null}
++  var base=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),o=t[0],c=t[1];if(c<=o)c+=1440;
++  return[base+o*60000,base+c*60000];
++}
++function slotsFor(off){
++  var step=Math.max(5,+CFG.schedStep||15)*60000,last=Math.max(0,+CFG.schedLast||0)*60000,d=new Date();d.setDate(d.getDate()+off);
++  var w=dayWin(d),out=[];if(!w)return out;
++  var from=Math.max(w[0],Date.now()+leadMin()*60000),end=w[1]-last,t=Math.ceil(from/step)*step;
++  for(;t<=end;t+=step)out.push(t);
++  return out;
++}
++function dayLbl(o){if(o===0)return"Bugün";if(o===1)return"Yarın";var d=new Date();d.setDate(d.getDate()+o);return d.toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long"})}
++function atTxt(ms){
++  var d=new Date(ms),n=new Date(),a=new Date(n.getFullYear(),n.getMonth(),n.getDate()).getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),df=Math.round((b-a)/864e5);
++  return(df===0?"Bugün":df===1?"Yarın":d.toLocaleDateString("tr-TR",{day:"numeric",month:"long"}))+" "+zp2(d.getHours())+":"+zp2(d.getMinutes());
++}
++function slotHtml(){
++  var days=[],mx=Math.min(14,Math.max(1,+CFG.schedDays||3));
++  for(var o=0;o<=mx;o++){var s=slotsFor(o);if(s.length)days.push({o:o,s:s})}
++  if(!days.length)return '<div class="cov out">Seçilebilir saat bulunamadı. Lütfen daha sonra tekrar deneyin.</div>';
++  var cd=days.filter(function(d){return d.o===ORDM.day})[0]||days[0];ORDM.day=cd.o;
++  if(cd.s.indexOf(ORDM.at)<0)ORDM.at=cd.s[0];
++  return '<div class="g2"><div><label class="f">Gün</label><select id="sdd" onchange="setDay(+this.value)">'+days.map(function(d){return '<option value="'+d.o+'"'+(d.o===cd.o?' selected':'')+'>'+esc(dayLbl(d.o))+'</option>'}).join("")+'</select></div><div><label class="f">Saat</label><select id="sdt" onchange="ORDM.at=+this.value;renderSum2()">'+cd.s.map(function(t){var d=new Date(t);return '<option value="'+t+'"'+(t===ORDM.at?' selected':'')+'>'+zp2(d.getHours())+':'+zp2(d.getMinutes())+'</option>'}).join("")+'</select></div></div>';
++}
++function ordModeHtml(){
++  var h="";
++  if(pickOn()){
++    h+='<label class="f">Teslim şekli</label><div class="pk"><button class="pkb'+(isPick()?'':' on')+'" onclick="setOrdType(\'delivery\')">🛵 Adrese teslim</button><button class="pkb'+(isPick()?' on':'')+'" onclick="setOrdType(\'pickup\')">🏪 Gel-al'+(+CFG.pickDisc>0?' · %'+(+CFG.pickDisc)+' indirim':'')+'</button></div>';
++    if(isPick())h+='<div class="cov ok">🏪 '+esc(INFO.addr||SHOP)+'<br><small>Siparişiniz hazır olunca dükkandan teslim alırsınız. Teslimat ücreti ödemezsiniz.</small></div>';
++  }
++  if(schedOn()){
++    var ms=mustSched();
++    h+='<label class="f">Ne zaman?</label><div class="pk"><button class="pkb'+(ORDM.when==="now"?' on':'')+'"'+(ms?' disabled style="opacity:.45"':'')+' onclick="setWhen(\'now\')">⚡ Hemen</button><button class="pkb'+(ORDM.when==="later"?' on':'')+'" onclick="setWhen(\'later\')">🗓 İleri tarihli</button></div>';
++    if(ms)h+='<div class="hint">'+(bulkOn()?'Çok adetli (toplu) siparişler en az '+fmtLead(leadMin())+' önceden verilir.':'İşletmemiz şu an kapalı; açılış saatlerinde teslim için gün ve saat seçin.')+'</div>';
++    if(ORDM.when==="later")h+=slotHtml();
++  }
++  return h?'<div class="omode">'+h+'</div>':'';
++}
++function pickForm(){
++  var I=function(k,l,x){return '<label class="f">'+l+'</label><input id="c_'+k+'" '+(x||"")+'>'};
++  return I("nm","Ad Soyad",'autocomplete="name"')+I("ph","Telefon",'type="tel" autocomplete="tel"');
++}
++function setOrdType(t){readAddr("c_");ORDM.t=(t==="pickup"&&pickOn())?"pickup":"delivery";renderCform();renderSum2()}
++function setWhen(w){if(w==="now"&&mustSched())return;readAddr("c_");ORDM.when=w==="later"?"later":"now";if(ORDM.when==="now")ORDM.at=0;renderCform();renderSum2()}
++function setDay(o){readAddr("c_");ORDM.day=o;ORDM.at=0;renderCform();renderSum2()}
++function baseFee(){var p=pricing(0);if(zonesOn()&&p.km==null)return Math.max.apply(null,zonesList().map(function(z){return z.fee}));return p.fee}
++function freeBarHtml(){
++  var fr=freeFrom();if(!(fr>0)||isPick()||!(baseFee()>0))return"";
++  var s=sum().s;
++  return '<div class="frb"><div class="frt">'+(s>=fr?'🎉 <b>Teslimat ücretsiz!</b>':'🛵 Ücretsiz teslimata <b>'+tl(r2(fr-s))+'</b> kaldı')+'</div><div class="frp"><i style="width:'+Math.min(100,Math.round(s/fr*100))+'%"></i></div></div>';
++}
++function suggItems(){
++  var inCart={},all=[];cart.forEach(function(l){inCart[l.pid]=1});
++  MENU.forEach(function(g,gi){g.i.forEach(function(x,xi){if(!x.soldout&&!inCart[x.id])all.push({gi:gi,xi:xi,x:x})})});
++  var fl=all.filter(function(a){return a.x.up});
++  if(!fl.length)fl=all.filter(function(a){return /içecek|ayran|cacık|patates|salata|tatlı|yan lezzet/i.test(a.x.c+" "+a.x.n)});
++  return fl.slice(0,3);
++}
++function suggHtml(){
++  var a=suggItems();if(!a.length||isClosed())return"";
++  return '<div class="sg"><b>➕ Yanına ekleyin</b><div class="sgr">'+a.map(function(o){return '<button class="sgi" onclick="quickAdd('+o.gi+','+o.xi+')"><span>'+esc(o.x.e)+'</span><b>'+esc(o.x.n)+'</b><small>'+tl(o.x.p)+'</small></button>'}).join("")+'</div></div>';
++}
++function quickAdd(gi,xi){
++  var x=MENU[gi]&&MENU[gi].i[xi];if(!x||x.soldout)return;
++  openItem(gi,xi);
++  if(x.opts&&x.opts.length)return;
++  addCur();
++}
++function stLabel(o){return(o&&o.typ==="pickup"&&o.status==="Yolda")?"Hazır":(o&&o.status)}
++function modeBar(o){
++  var h="";
++  if(o.typ==="pickup")h+='<span class="mb pk">🏪 GEL-AL</span>';
++  if(+o.at>0)h+='<span class="mb at">⏰ '+esc(o.atTxt||atTxt(+o.at))+(o.ack?' · onaylandı':'')+'</span>';
++  return h?'<div class="mbs">'+h+'</div>':"";
++}
++function ordLive(o){
++  if(o.status!=="Yeni")return false;
++  if(+o.at>0&&o.ack)return +o.at-Date.now()<=36e5;
++  return true;
++}
++function ordAck(i){
++  var o=ORD[i];if(!o)return;
++  var up={ack:true,ackAt:Date.now()};
++  waNotify(o,"Onay");
++  if(AU){DB.doc("orders/"+o.id).update(up).catch(function(){alert("İşlem yapılamadı (yetki).")});return}
++  ordWrite(o,function(l){return l.map(function(x){return x.id===o.id?Object.assign({},x,up):x})});
++}
+ /* ===== MESAFEYE GÖRE MİNİMUM SEPET / TESLİMAT + HESAPLAMA ===== */
+ function newOid(){
+   var a="abcdefghijklmnopqrstuvwxyz0123456789",r="";
+@@ -718,16 +836,18 @@
+ function mincTxt(){return "💳 Min. sepet "+tl(minVal())}
+ function pricing(sub){
+   var km=curKm(),z=zoneFor(km);if(!z&&ADDR.nf&&zonesOn()){var ZL=zonesList();z=ZL[ZL.length-1]}var min=z?z.min:MINORDER,fee=z?z.fee:FEE;
++  var pk=isPick();if(pk){z=null;min=+CFG.pickMin||0;fee=0}var fr=freeFrom();if(!pk&&fr>0&&sub>=fr)fee=0;
+   var block=(CFG&&CFG.minMode==="block"),short=Math.max(0,r2(min-sub));
+-  return{km:km,z:z,min:min,fee:fee,short:short,fill:block?0:short,block:block&&short>0};
++  return{km:pk?null:km,z:z,min:min,fee:fee,short:short,fill:block?0:short,block:block&&short>0,pk:pk,fr:fr};
+ }
+ function calc(){
+-  var sub=sum().s,pr=pricing(sub),cd=curDisc(),after=r2(sub-cd),py=lyUse(after);
+-  return{sub:sub,pr:pr,cd:cd,pd:py.disc,pts:py.pts,fee:pr.fee,fill:pr.fill,total:r2(Math.max(0,after-py.disc)+pr.fee+pr.fill)};
++  var sub=sum().s,pr=pricing(sub),cd=curDisc(),after=r2(sub-cd),pk=r2(pr.pk&&+CFG.pickDisc>0?after*Math.min(50,+CFG.pickDisc)/100:0),py=lyUse(r2(after-pk));
++  return{sub:sub,pr:pr,cd:cd,pk:pk,pd:py.disc,pts:py.pts,fee:pr.fee,fill:pr.fill,total:r2(Math.max(0,after-pk-py.disc)+pr.fee+pr.fill)};
+ }
+ function discRows(c){
+   var x="";
+   if(c.cd>0)x+='<div class="row disc"><span>İndirim ('+esc(COUPON.code)+')</span><span>−'+tl(c.cd)+'</span></div>';
++  if(c.pk>0)x+='<div class="row disc"><span>🏪 Gel-al indirimi (%'+(+CFG.pickDisc)+')</span><span>−'+tl(c.pk)+'</span></div>';
+   if(c.pd>0)x+='<div class="row disc"><span>⭐ Puan indirimi ('+c.pts+' puan)</span><span>−'+tl(c.pd)+'</span></div>';
+   return x;
+ }
+@@ -745,10 +865,11 @@
+ }
+ function renderSum2(){
+   var c=calc(),p=c.pr,h=cart.map(function(l){var x=MENU[l.gi].i[l.xi];return '<div class="row"><span>'+l.q+' × '+esc(x.n)+'</span><span>'+tl(l.u*l.q)+'</span></div>'}).join("");
+-  if(c.cd>0||c.pd>0)h+='<div class="row"><span>Ara toplam</span><span>'+tl(c.sub)+'</span></div>'+discRows(c);
+-  h+='<div class="row"><span>Teslimat ücreti'+(p.z&&p.km!=null?' ('+kmTxt(p.km)+' km)':'')+'</span><span>'+(c.fee?tl(c.fee):"Ücretsiz")+'</span></div>';
++  if(c.cd>0||c.pd>0||c.pk>0)h+='<div class="row"><span>Ara toplam</span><span>'+tl(c.sub)+'</span></div>'+discRows(c);
++  h+='<div class="row"><span>'+(p.pk?'Gel-al':'Teslimat ücreti')+(p.z&&p.km!=null?' ('+kmTxt(p.km)+' km)':'')+'</span><span>'+(c.fee?tl(c.fee):"Ücretsiz")+'</span></div>';
+   if(c.fill>0)h+='<div class="row"><span>Minimum sepet farkı (min. '+tl(p.min)+')</span><span>'+tl(c.fill)+'</span></div>';
+   h+='<div class="row tot"><span>Toplam</span><span>'+tl(c.total)+'</span></div>';
++  if(ORDM.when==="later"&&ORDM.at)h+='<div class="row"><span>⏰ Teslim zamanı</span><span>'+esc(atTxt(ORDM.at))+'</span></div>';
+   if(p.short>0&&!p.block)h+='<div class="hint" style="margin-top:6px">💡 '+tl(p.short)+' daha ürün eklerseniz minimum sepet farkı ödemezsiniz.</div>';
+   $("sum2").innerHTML=h;renderLy();
+ }
+@@ -779,31 +900,34 @@
+   var t=sum();if(!t.n)return;
+   if(soldWarn())return;
+   var v=function(i){return $(i).value.trim()};
+-  readAddr("c_");var a=ADDR;
+-  if(!a.nm||!a.ph||!a.ilce||!a.mah||!a.sok||!a.bina){alert("Lütfen ad, telefon, ilçe, mahalle, sokak ve bina no alanlarını doldurun.");return}
+-  var cov=covInfo();
++  readAddr("c_");var a=ADDR,pk=isPick();
++  if(!pickOn())ORDM.t="delivery";if(!schedOn())ORDM.when="now";else if(mustSched())ORDM.when="later";
++  var when=0;
++  if(ORDM.when==="later"){when=+ORDM.at||0;if(!when||slotsFor(ORDM.day||0).indexOf(when)<0){renderCform();alert("Lütfen teslim günü ve saatini seçin (seçtiğiniz saat artık uygun değil olabilir).");return}}
++  if(pk?(!a.nm||!a.ph):(!a.nm||!a.ph||!a.ilce||!a.mah||!a.sok||!a.bina)){alert(pk?"Lütfen ad ve telefon alanlarını doldurun.":"Lütfen ad, telefon, ilçe, mahalle, sokak ve bina no alanlarını doldurun.");return}
++  var cov=pk?{state:"none"}:covInfo();
+   if(cov.state==="out"){covUI();alert("⚠️ Kapsama alanı dışındasınız. Adresiniz dükkanımıza yaklaşık "+kmTxt(cov.km)+" km uzaklıkta; teslimat alanımız en fazla "+kmTxt(+CFG.km)+" km.");return}
+   if(cov.state==="unknown"||cov.state==="busy"){
+     if(cov.state==="unknown")verifyAddr("c_",true);
+     alert("Adresinizin teslimat alanında olup olmadığı kontrol ediliyor. Birkaç saniye sonra “Siparişi Gönder”e tekrar basın.");return}
+-  if(zonesOn()&&curKm()==null&&!ADDR.nf){if(!VBUSY)verifyAddr("c_",true);alert("Adresinizin mesafesine göre teslimat ücreti hesaplanıyor. Birkaç saniye sonra “Siparişi Gönder”e tekrar basın.");return}
++  if(!pk&&zonesOn()&&curKm()==null&&!ADDR.nf){if(!VBUSY)verifyAddr("c_",true);alert("Adresinizin mesafesine göre teslimat ücreti hesaplanıyor. Birkaç saniye sonra “Siparişi Gönder”e tekrar basın.");return}
+   var cc0=calc();if(cc0.pr.block){alert("Minimum sipariş tutarı "+tl(cc0.pr.min)+(cc0.pr.z&&cc0.pr.km!=null?" ("+kmTxt(cc0.pr.km)+" km için)":"")+".");return}
+-  var kk=cov.km!=null?cov.km:curKm(),km=kk!=null?Math.round(kk*10)/10:null,lat=a.lat!=null?+a.lat:null,lng=a.lng!=null?+a.lng:null,line=addrLine(a);
++  var kk=pk?null:(cov.km!=null?cov.km:curKm()),km=kk!=null?Math.round(kk*10)/10:null,lat=(!pk&&a.lat!=null)?+a.lat:null,lng=(!pk&&a.lng!=null)?+a.lng:null,line=pk?"Gel-al (dükkandan teslim alınacak)":addrLine(a);
+   var cc=calc(),dsc=cc.cd,cpn=(dsc>0&&COUPON)?COUPON.code:"",tot=cc.total;
+-  var m="*Yeni Sipariş – "+SHOP+"*\n\n";
++  var m="*Yeni Sipariş"+(pk?" – GEL-AL":"")+" – "+SHOP+"*\n"+(when?"⏰ *İleri tarihli:* "+atTxt(when)+"\n":"")+"\n";
+   cart.forEach(function(l){var x=MENU[l.gi].i[l.xi];
+     m+=l.q+" x "+x.n+" – "+tl(l.u*l.q)+"\n";
+     det(l).forEach(function(d){m+="   • "+d+"\n"})});
+-  m+="\nAra toplam: "+tl(t.s)+"\n"+(dsc?"İndirim ("+cpn+"): -"+tl(dsc)+"\n":"")+(cc.pd?"Puan indirimi ("+cc.pts+" puan): -"+tl(cc.pd)+"\n":"")+"Teslimat: "+(cc.fee?tl(cc.fee):"Ücretsiz")+"\n"+(cc.fill?"Min. sepet farkı: "+tl(cc.fill)+"\n":"")+"*Toplam: "+tl(tot)+"*\n";
++  m+="\nAra toplam: "+tl(t.s)+"\n"+(dsc?"İndirim ("+cpn+"): -"+tl(dsc)+"\n":"")+(cc.pd?"Puan indirimi ("+cc.pts+" puan): -"+tl(cc.pd)+"\n":"")+(cc.pk?"Gel-al indirimi: -"+tl(cc.pk)+"\n":"")+(pk?"Gel-al: teslimat yok\n":"Teslimat: "+(cc.fee?tl(cc.fee):"Ücretsiz")+"\n")+(cc.fill?"Min. sepet farkı: "+tl(cc.fill)+"\n":"")+"*Toplam: "+tl(tot)+"*\n";
+   m+="\n*Ödeme:* "+pay();
+   if(pay()==="Kapıda Nakit"&&v("cash"))m+=" (para üstü için "+tl(+v("cash"))+" verilecek)";
+-  m+="\n\n*Ad:* "+a.nm+"\n*Tel:* "+a.ph+"\n*Adres:* "+line;
+-  if(a.tarif)m+="\n*Tarif:* "+a.tarif;
++  m+="\n\n*Ad:* "+a.nm+"\n*Tel:* "+a.ph+(pk?"\n*Teslim:* Gel-al":"\n*Adres:* "+line);
++  if(!pk&&a.tarif)m+="\n*Tarif:* "+a.tarif;
+   if(km!=null)m+="\n*Mesafe:* "+kmTxt(km)+" km";
+   if(lat!=null&&lng!=null)m+="\n*Konum:* https://maps.google.com/?q="+lat+","+lng;
+   if(v("nt"))m+="\n*Not:* "+v("nt");
+   var pm=pay()+((pay()==="Kapıda Nakit"&&v("cash"))?" (para üstü için "+tl(+v("cash"))+")":"");
+-  var ord={id:newOid(),ts:Date.now(),name:a.nm,phone:a.ph,addr:line+(a.tarif?" ("+a.tarif+")":""),pay:pm,note:v("nt"),sub:t.s,fee:cc.fee,fill:cc.fill,disc:dsc,coupon:cpn,pts:cc.pts,ptsVal:cc.pd,lk:phKey(a.ph),total:tot,status:"Yeni",km:km,lat:lat,lng:lng,cov:cov.state,items:cart.map(function(l){return {n:MENU[l.gi].i[l.xi].n,q:l.q,u:l.u,d:det(l)}})};
++  var ord={id:newOid(),ts:Date.now(),name:a.nm,phone:a.ph,addr:line+(!pk&&a.tarif?" ("+a.tarif+")":""),pay:pm,note:v("nt"),sub:t.s,fee:cc.fee,fill:cc.fill,disc:dsc,coupon:cpn,pts:cc.pts,ptsVal:cc.pd,lk:phKey(a.ph),typ:pk?"pickup":"delivery",at:when,atTxt:when?atTxt(when):"",pkd:cc.pk||0,total:tot,status:"Yeni",km:km,lat:lat,lng:lng,cov:cov.state,items:cart.map(function(l){return {n:MENU[l.gi].i[l.xi].n,q:l.q,u:l.u,d:det(l)}})};
+   if(SENDING)return;SENDING=true;
+   var sr;try{sr=await saveOrder(ord)}finally{SENDING=false}
+   if(sr===false){
+@@ -812,9 +936,10 @@
+   }
+   myOrderAdd(ord,a);
+   if(sr==="local")window.open("https://wa.me/"+PHONE+"?text="+encodeURIComponent(m),"_blank");
+-  if($("rem").checked)upsertAddr(ADDR.label);
++  if($("rem").checked&&!pk)upsertAddr(ADDR.label);
++  ORDM.when="now";ORDM.at=0;
+   cart=[];COUPON=null;LYST.use=false;LYST.loaded=false;save();upd();closeCart();
+-  window.scrollTo({top:0,behavior:"smooth"});toast("Siparişiniz alındı ✓ Durumunu sayfanın üstünden takip edebilirsiniz.");
++  window.scrollTo({top:0,behavior:"smooth"});toast("Siparişiniz alındı ✓"+(when?" "+atTxt(when)+" için planlandı.":"")+" Durumunu sayfanın üstünden takip edebilirsiniz.");
+ }
+ function mm(s){var a=s.split(":");return +a[0]*60+ +a[1]}
+ function openInfo(){
+@@ -864,7 +989,7 @@
+ function loadLocal(){try{var a=JSON.parse(localStorage.getItem("prods")||"null");if(a&&a.length)PRODS=a}catch(e){}}
+ var AU=null,lastOrd=null,WHY="",PERR="",ORDERR="";var FEX=[],FRM=[];
+ var AC=null,ALARM_MS=6000,CFG=null,CFG0=null;
+-function cfgFromGlobals(){return {shop:SHOP,phone:PHONE,fee:FEE,min:MINORDER,about:INFO.about,addr:INFO.addr,tel:INFO.tel,area:INFO.area,pay:INFO.pay,hours:INFO.hours.map(function(h){return h.slice()}),closed:false,msg:"",lat:null,lng:null,km:0,sub:"Sipariş verin, kapınıza gelsin. Ödeme kapıda.",c1:"🕒 20–30 dk",c3:"💵 Kapıda nakit / kart",cust:false,bg:"",tx:"",ac:"",h1:"",h2:"",htx:"",himg:"",font:"",ptitle:"Ürünlerimiz",zones:[],minMode:"fill",autoHrs:true,email:"",ig:"",fb:"",tw:"",tt:"",yt:"",web:"",logo:""}}
++function cfgFromGlobals(){return {shop:SHOP,phone:PHONE,fee:FEE,min:MINORDER,about:INFO.about,addr:INFO.addr,tel:INFO.tel,area:INFO.area,pay:INFO.pay,hours:INFO.hours.map(function(h){return h.slice()}),closed:false,msg:"",lat:null,lng:null,km:0,sub:"Sipariş verin, kapınıza gelsin. Ödeme kapıda.",c1:"🕒 20–30 dk",c3:"💵 Kapıda nakit / kart",cust:false,bg:"",tx:"",ac:"",h1:"",h2:"",htx:"",himg:"",font:"",ptitle:"Ürünlerimiz",zones:[],minMode:"fill",autoHrs:true,freeFrom:0,pickup:false,pickDisc:0,pickMin:0,sched:false,schedLead:45,schedDays:3,schedStep:15,schedLast:30,bulkQty:0,bulkLead:120,email:"",ig:"",fb:"",tw:"",tt:"",yt:"",web:"",logo:""}}
+ CFG0=cfgFromGlobals();CFG=JSON.parse(JSON.stringify(CFG0));
+ function normPhone(v){var d=String(v||"").replace(/\D/g,"");if(d.indexOf("00")===0)d=d.slice(2);if(d.charAt(0)==="0")d="90"+d.slice(1);else if(d.length===10)d="90"+d;return d}
+ function normHours(h,def){
+@@ -906,7 +1031,7 @@
+ function unlockAudio(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume()}catch(e){}}
+ function tone(t,f){var o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);o.frequency.value=f;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.start(t);o.stop(t+.26)}
+ function beep(){try{unlockAudio();if(!AC||AC.state!=="running")return;var t=AC.currentTime;tone(t,880);tone(t+.3,1100)}catch(e){}}
+-function newCount(){return ORD.filter(function(o){return o.status==="Yeni"}).length}
++function newCount(){return ORD.filter(ordLive).length}
+ function alarmTick(){
+   if(!DB)loadOrd();
+   var n=ADMIN?newCount():0;
+@@ -1010,12 +1135,14 @@
+ function waNum(p){var d=String(p||"").replace(/\D/g,"");if(d.indexOf("00")===0)d=d.slice(2);if(d.length===11&&d.charAt(0)==="0")d="90"+d.slice(1);else if(d.length===10&&d.charAt(0)==="5")d="90"+d;return d.length>=11?d:""}
+ function ordBtns(o,i){
+   var s=o.status,h='<div class="ob">';
+-  if(s==="Yeni")h+='<button class="ab go" onclick="ordStatus('+i+',\'Hazırlanıyor\')">✅ Kabul et</button>';
+-  else if(s==="Hazırlanıyor")h+='<span class="ab cur">👨‍🍳 Hazırlanıyor</span><button class="ab go" onclick="ordStatus('+i+',\'Yolda\')">🛵 Yolda</button>';
+-  else if(s==="Yolda")h+='<span class="ab cur">🛵 Yolda</span><button class="ab go" onclick="ordStatus('+i+',\'Teslim edildi\')">✔ Teslim edildi</button>';
++  if(s==="Yeni"&&+o.at>0&&!o.ack)h+='<button class="ab go" onclick="ordAck('+i+')">✅ Onayla · '+esc(o.atTxt||atTxt(+o.at))+'</button>';
++  else if(s==="Yeni"&&+o.at>0)h+='<span class="ab cur">⏰ Onaylandı</span><button class="ab go" onclick="ordStatus('+i+',\'Hazırlanıyor\')">👨‍🍳 Hazırlamaya başla</button>';
++  else if(s==="Yeni")h+='<button class="ab go" onclick="ordStatus('+i+',\'Hazırlanıyor\')">✅ Kabul et</button>';
++  else if(s==="Hazırlanıyor")h+='<span class="ab cur">👨‍🍳 Hazırlanıyor</span><button class="ab go" onclick="ordStatus('+i+',\'Yolda\')">'+(o.typ==="pickup"?"🏪 Hazır":"🛵 Yolda")+'</button>';
++  else if(s==="Yolda")h+='<span class="ab cur">'+(o.typ==="pickup"?"🏪 Hazır":"🛵 Yolda")+'</span><button class="ab go" onclick="ordStatus('+i+',\'Teslim edildi\')">✔ Teslim edildi</button>';
+   else if(s==="Teslim edildi")h+='<span class="ab cur">✔ Teslim edildi</span>';
+   else if(s==="İptal")h+='<span class="ab cur">⛔ İptal edildi</span>';
+-  h+=courSel(o,i);
++  if(o.typ!=="pickup")h+=courSel(o,i);
+   if(o.cid&&s!=="İptal")h+='<button class="sm" onclick="courShare('+i+')">📤 Kuryeye gönder</button>';
+   h+='<button class="sm" onclick="prnIdx('+i+')">🖨 Yazdır</button>';
+   h+='<span class="sp"></span>';
+@@ -1095,9 +1222,9 @@
+   var pp=notPanel()+prnPanel();
+   if(!ORD.length)return pp+'<p style="color:var(--mu)">Henüz sipariş yok.</p>';
+   return pp+ORD.map(function(o,i){
+-    return '<div class="oc"><div class="row"><b>#'+ordNo(o)+' · '+esc(o.name)+'</b><span class="bd">'+esc(o.status)+'</span></div><small>'+new Date(o.ts).toLocaleString("tr-TR")+'</small>'+
++    return '<div class="oc"><div class="row"><b>#'+ordNo(o)+' · '+esc(o.name)+'</b><span class="bd">'+esc(stLabel(o))+'</span></div>'+modeBar(o)+'<small>'+new Date(o.ts).toLocaleString("tr-TR")+'</small>'+
+     '<div style="margin:8px 0">'+(o.items||[]).map(function(x){return '<div class="row"><span>'+esc(x.q)+' x '+esc(x.n)+((x.d&&x.d.length)?'<small style="display:block">'+esc(x.d.join(" · "))+'</small>':'')+'</span><span>'+tl((+x.u||0)*(+x.q||0))+'</span></div>'}).join("")+'</div>'+
+-    (o.disc?'<div class="row" style="color:#15803d"><span>İndirim ('+esc(o.coupon)+')</span><span>−'+tl(+o.disc)+'</span></div>':'')+(+o.ptsVal?'<div class="row" style="color:#15803d"><span>⭐ Puan indirimi ('+esc(o.pts)+' puan)</span><span>−'+tl(+o.ptsVal)+'</span></div>':'')+(+o.fill?'<div class="row"><span>Min. sepet farkı</span><span>'+tl(+o.fill)+'</span></div>':'')+(o.ptsShort?'<div class="cov out">⚠️ Müşterinin puanı yetersizdi ('+esc(o.ptsShort)+' puan eksik).</div>':'')+'<div class="row tot"><span>Toplam</span><span>'+tl(+o.total||0)+'</span></div>'+
++    (+o.pkd?'<div class="row" style="color:#15803d"><span>🏪 Gel-al indirimi</span><span>−'+tl(+o.pkd)+'</span></div>':'')+(o.disc?'<div class="row" style="color:#15803d"><span>İndirim ('+esc(o.coupon)+')</span><span>−'+tl(+o.disc)+'</span></div>':'')+(+o.ptsVal?'<div class="row" style="color:#15803d"><span>⭐ Puan indirimi ('+esc(o.pts)+' puan)</span><span>−'+tl(+o.ptsVal)+'</span></div>':'')+(+o.fill?'<div class="row"><span>Min. sepet farkı</span><span>'+tl(+o.fill)+'</span></div>':'')+(o.ptsShort?'<div class="cov out">⚠️ Müşterinin puanı yetersizdi ('+esc(o.ptsShort)+' puan eksik).</div>':'')+'<div class="row tot"><span>Toplam</span><span>'+tl(+o.total||0)+'</span></div>'+
+     '<div class="ir"><b style="min-width:28px">📞</b><a href="tel:'+esc(String(o.phone).replace(/[^0-9+]/g,""))+'">'+esc(o.phone)+'</a></div>'+
+     '<div class="ir"><b style="min-width:28px">📍</b><span>'+esc(o.addr)+'</span></div>'+distRow(o)+
+     '<div class="ir"><b style="min-width:28px">💳</b><span>'+esc(o.pay)+'</span></div>'+(o.note?'<div class="ir"><b style="min-width:28px">📝</b><span>'+esc(o.note)+'</span></div>':'')+
+@@ -1441,13 +1568,15 @@
+ function etaTxt(){return String(CFG&&CFG.c1||"").replace(/^[^0-9A-Za-zÇĞİÖŞÜçğıöşü]+/,"").trim()}
+ function notMsg(o,v){
+   var nm=o.name||"",no=ordNo(o),eta=etaTxt(),tot=tl(+o.total||0)+" ("+(o.pay||"kapıda ödeme")+")";
++  if(v==="Onay")return"Merhaba "+nm+", "+SHOP+" siparişiniz (#"+no+") onaylandı ✅ "+(o.atTxt?o.atTxt+" için hazırlanacak":"")+(o.typ==="pickup"?" (gel-al)":"")+".\nTutar: "+tot;
++  if(v==="Yolda"&&o.typ==="pickup")return"Merhaba "+nm+", siparişiniz (#"+no+") hazır 🏪 Gelip alabilirsiniz.\nAdres: "+(INFO.addr||SHOP)+"\nTutar: "+tot;
+   if(v==="Hazırlanıyor")return"Merhaba "+nm+", "+SHOP+" siparişiniz (#"+no+") onaylandı ve hazırlanmaya başlandı 👨‍🍳"+(eta?"\nTahmini teslim süresi: "+eta:"")+"\nTutar: "+tot+"\nSiparişinizi buradan takip edebilirsiniz: "+siteUrl();
+   if(v==="Yolda")return"Merhaba "+nm+", siparişiniz (#"+no+") yola çıktı 🛵"+(o.cn?"\nKuryemiz: "+o.cn:"")+"\nKısa süre içinde kapınızda olacak. Tutar: "+tot;
+   if(v==="Teslim edildi")return"Merhaba "+nm+", siparişiniz (#"+no+") teslim edildi ✅ Afiyet olsun, bizi tercih ettiğiniz için teşekkür ederiz!"+(LOY.on?"\n⭐ Sadakat puanlarınız hesabınıza eklenecektir.":"");
+   return"";
+ }
+ function waNotify(o,v){
+-  var on=v==="Hazırlanıyor"?NOT.acc:v==="Yolda"?NOT.way:v==="Teslim edildi"?NOT.done:false;
++  var on=(v==="Hazırlanıyor"||v==="Onay")?NOT.acc:v==="Yolda"?NOT.way:v==="Teslim edildi"?NOT.done:false;
+   if(!on)return;
+   var n=waNum(o.phone);if(!n){toast("Müşteri telefonu geçersiz, WhatsApp mesajı açılamadı.");return}
+   var w=window.open("https://wa.me/"+n+"?text="+encodeURIComponent(notMsg(o,v)),"_blank");
+@@ -1481,7 +1610,7 @@
+   var d=new Date(o.ts),no=ordNo(o);
+   var h='<div class="rc"><div class="c t1">'+esc(SHOP)+'</div><div class="c t2">SİPARİŞ FİŞİ</div><div class="hr"></div>';
+   h+='<div class="r big"><span>Sipariş No</span><span>#'+no+'</span></div><div class="r s"><span>'+d.toLocaleDateString("tr-TR")+'</span><span>'+d.toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})+'</span></div><div class="hr"></div>';
+-  h+='<div class="big">'+esc(o.name)+'</div><div>'+esc(o.phone)+'</div><div class="box big">'+esc(o.addr)+'</div>';
++  h+='<div class="big">'+esc(o.name)+'</div><div>'+esc(o.phone)+'</div>'+(o.typ==="pickup"?'<div class="box big">*** GEL-AL ***</div>':'<div class="box big">'+esc(o.addr)+'</div>')+(+o.at>0?'<div class="box big">TESLİM: '+esc(o.atTxt||atTxt(+o.at))+'</div>':'');
+   if(o.km!=null&&o.km!=="")h+='<div class="s">Mesafe: '+esc(String(o.km).replace(".",","))+' km</div>';
+   h+='<div class="hr"></div>';
+   (o.items||[]).forEach(function(x){
+@@ -1492,7 +1621,8 @@
+   h+='<div class="r"><span>Ara toplam</span><span>'+rmny(o.sub)+'</span></div>';
+   if(+o.disc)h+='<div class="r"><span>İndirim'+(o.coupon?' ('+esc(o.coupon)+')':'')+'</span><span>-'+rmny(o.disc)+'</span></div>';
+   if(+o.ptsVal)h+='<div class="r"><span>Puan indirimi</span><span>-'+rmny(o.ptsVal)+'</span></div>';
+-  h+='<div class="r"><span>Teslimat</span><span>'+(+o.fee?rmny(o.fee):'Ücretsiz')+'</span></div>';
++  if(+o.pkd)h+='<div class="r"><span>Gel-al indirimi</span><span>-'+rmny(o.pkd)+'</span></div>';
++  h+='<div class="r"><span>'+(o.typ==="pickup"?'Gel-al':'Teslimat')+'</span><span>'+(+o.fee?rmny(o.fee):'Ücretsiz')+'</span></div>';
+   if(+o.fill)h+='<div class="r"><span>Min. sepet farkı</span><span>'+rmny(o.fill)+'</span></div>';
+   h+='<div class="hr"></div>';
+   h+='<div class="r tot"><span>TOPLAM</span><span>'+rmny(o.total)+'</span></div><div class="hr"></div>';
+@@ -1811,16 +1941,20 @@
+ function mySave(){try{localStorage.setItem("myorders",JSON.stringify(MYO.slice(0,60)))}catch(e){}}
+ function myOrderAdd(o,ad){
+   if(ad){ad=Object.assign({},ad);delete ad.nf}
+-  MYO.unshift({id:o.id,no:o.no||0,ad:ad||null,ts:o.ts,status:o.status,total:o.total,sub:o.sub,fee:o.fee,fill:o.fill||0,disc:o.disc||0,coupon:o.coupon||"",pts:o.pts||0,ptsVal:o.ptsVal||0,pay:o.pay,addr:o.addr,
++  MYO.unshift({id:o.id,no:o.no||0,ad:ad||null,ts:o.ts,status:o.status,total:o.total,sub:o.sub,fee:o.fee,typ:o.typ||"delivery",at:o.at||0,atTxt:o.atTxt||"",pkd:o.pkd||0,fill:o.fill||0,disc:o.disc||0,coupon:o.coupon||"",pts:o.pts||0,ptsVal:o.ptsVal||0,pay:o.pay,addr:o.addr,
+     items:(o.items||[]).map(function(x){return{n:x.n,q:x.q,u:x.u,d:x.d||[]}})});
+   try{localStorage.setItem("myph",o.phone||"")}catch(e){}
+   mySave();trkWatch();trkRender();orbtn();
+ }
+-function trkText(s){return{"Yeni":"Siparişiniz alındı, onay bekleniyor","Hazırlanıyor":"Siparişiniz hazırlanıyor 👨‍🍳","Yolda":"Siparişiniz yolda, birazdan kapınızda 🛵","Teslim edildi":"Teslim edildi — afiyet olsun! 🎉","İptal":"Siparişiniz iptal edildi"}[s]||s}
++function trkText(s,m){
++  if(m&&m.typ==="pickup"&&s==="Yolda")return"Siparişiniz hazır, gelip alabilirsiniz 🏪";
++  if(m&&+m.at>0&&s==="Yeni")return m.ack?"Planlı siparişiniz onaylandı ✅ "+esc(m.atTxt||atTxt(+m.at))+" için hazırlanacak":"Planlı siparişiniz alındı ("+esc(m.atTxt||atTxt(+m.at))+"), onay bekleniyor";
++  return trkMap(s)}
++function trkMap(s){return{"Yeni":"Siparişiniz alındı, onay bekleniyor","Hazırlanıyor":"Siparişiniz hazırlanıyor 👨‍🍳","Yolda":"Siparişiniz yolda, birazdan kapınızda 🛵","Teslim edildi":"Teslim edildi — afiyet olsun! 🎉","İptal":"Siparişiniz iptal edildi"}[s]||s}
+ function stepHtml(m){
+   var idx=-1;TRK_STEPS.forEach(function(x,i){if(x[0]===m.status)idx=i});
+   if(m.status==="İptal")return"";
+-  return '<div class="trk-s">'+TRK_STEPS.map(function(x,i){return '<div class="'+(i<=idx?'on':'')+(i===idx?' cur':'')+'"><i>'+(i<=idx?x[2]:'')+'</i><span>'+x[1]+'</span></div>'}).join("")+'</div>';
++  return '<div class="trk-s">'+TRK_STEPS.map(function(x,i){return '<div class="'+(i<=idx?'on':'')+(i===idx?' cur':'')+'"><i>'+(i<=idx?x[2]:'')+'</i><span>'+(m.typ==="pickup"&&x[0]==="Yolda"?"Hazır":x[1])+'</span></div>'}).join("")+'</div>';
+ }
+ function trkRender(){
+   var e=$("trk");if(!e)return;
+@@ -1828,13 +1962,13 @@
+   if(!L.length){e.style.display="none";e.innerHTML="";return}
+   e.style.display="block";
+   e.innerHTML=L.map(function(m){
+-    return '<div class="trk-c'+(m.status==="İptal"?' x':'')+'" onclick="openOrders()"><div class="trk-h"><b>Sipariş #'+ordNo(m)+'</b><span>'+tl(+m.total||0)+'</span></div><div class="trk-t">'+trkText(m.status)+'</div>'+(m.cn&&m.status==="Yolda"?'<small style="display:block;margin:-6px 0 8px;color:var(--mu)">🛵 Kuryeniz: '+esc(m.cn)+'</small>':'')+stepHtml(m)+(m.err?'<small style="color:var(--mu)">Durum şu an canlı güncellenemiyor.</small>':'')+'</div>';
++    return '<div class="trk-c'+(m.status==="İptal"?' x':'')+'" onclick="openOrders()"><div class="trk-h"><b>Sipariş #'+ordNo(m)+'</b><span>'+tl(+m.total||0)+'</span></div><div class="trk-t">'+trkText(m.status,m)+'</div>'+(m.cn&&m.status==="Yolda"?'<small style="display:block;margin:-6px 0 8px;color:var(--mu)">🛵 Kuryeniz: '+esc(m.cn)+'</small>':'')+stepHtml(m)+(m.err?'<small style="color:var(--mu)">Durum şu an canlı güncellenemiyor.</small>':'')+'</div>';
+   }).join("");
+   if(L.some(function(m){return m.just}))setTimeout(trkRender,8200);
+ }
+ function myStatus(id,d){
+   var m=MYO.filter(function(x){return x.id===id})[0];if(!m)return;
+-  var old=m.status;m.status=d.status;m.err=0;if(d.ptsEarn)m.ptsEarn=d.ptsEarn;if(d.cn)m.cn=d.cn;
++  var old=m.status;m.status=d.status;m.err=0;if(d.ptsEarn)m.ptsEarn=d.ptsEarn;if(d.cn)m.cn=d.cn;if(d.ack)m.ack=1;
+   if(FINAL[d.status]){if(typeof MYU[id]==="function")MYU[id]();MYU[id]="done";if(old&&!FINAL[old])m.just=Date.now()}
+   mySave();trkRender();orbtn();
+   if($("ov6")&&$("ov6").style.display==="flex")ordsDraw();
+@@ -1868,12 +2002,13 @@
+   if(!MYO.length)h+='<p style="color:var(--mu);text-align:center;margin:30px 0">Henüz siparişiniz yok.<br><small>Verdiğiniz siparişler bu cihazda burada saklanır.</small></p>';
+   MYO.forEach(function(m){
+     var cls=m.status==="Teslim edildi"?'done':m.status==="İptal"?'bad':'act',d=new Date(m.ts);
+-    h+='<div class="ic"><div class="trk-h"><b>#'+ordNo(m)+' · '+esc(d.toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}))+'</b><span class="stc '+cls+'">'+esc(m.status)+'</span></div>';
++    h+='<div class="ic"><div class="trk-h"><b>#'+ordNo(m)+' · '+esc(d.toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}))+'</b><span class="stc '+cls+'">'+esc(m.typ==="pickup"&&m.status==="Yolda"?"Hazır":m.status)+'</span></div>'+(m.typ==="pickup"?'<small style="display:block;color:var(--mu)">🏪 Gel-al</small>':'')+(+m.at>0?'<small style="display:block;color:var(--mu)">⏰ '+esc(m.atTxt||atTxt(+m.at))+'</small>':'');
+     if(!FINAL[m.status])h+='<div style="margin-top:10px">'+stepHtml(m)+'</div>';
+     h+=(m.items||[]).map(function(x){return '<div class="ir" style="padding:5px 0"><b style="min-width:34px">'+esc(x.q)+' ×</b><span>'+esc(x.n)+((x.d&&x.d.length)?'<br><small style="color:var(--mu)">'+esc(x.d.join(" · "))+'</small>':'')+'</span></div>'}).join("");
+     h+='<div class="hr" style="border-top:1px solid var(--br);margin:8px 0"></div>';
+     if(+m.disc)h+='<div class="row disc"><span>İndirim'+(m.coupon?' ('+esc(m.coupon)+')':'')+'</span><span>−'+tl(+m.disc)+'</span></div>';
+     if(+m.ptsVal)h+='<div class="row disc"><span>⭐ Puan indirimi ('+m.pts+' puan)</span><span>−'+tl(+m.ptsVal)+'</span></div>';
++    if(+m.pkd)h+='<div class="row disc"><span>🏪 Gel-al indirimi</span><span>−'+tl(+m.pkd)+'</span></div>';
+     if(+m.fill)h+='<div class="row"><span>Min. sepet farkı</span><span>'+tl(+m.fill)+'</span></div>';
+     h+='<div class="row tot"><span>Toplam</span><span>'+tl(+m.total||0)+'</span></div>';
+     if(m.ptsEarn)h+='<div class="hint" style="margin-top:6px">⭐ Bu siparişten +'+m.ptsEarn+' puan kazandınız.</div>';
+@@ -2103,7 +2238,7 @@
+     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="sm" onclick="shopGeo()">🔎 Adresten bul</button><button class="sm" onclick="shopGps()">📍 Şu anki konumum</button><button class="sm" onclick="shopMap()">🗺 Haritadan seç</button></div>'+
+     '<div id="sgeo" style="font-size:13px;color:var(--mu);margin-top:6px"></div>'+
+     '<label class="f">Teslimat yarıçapı (km) — 0 yazarsanız sınır olmaz</label><input id="skm" type="number" min="0" step="0.5" value="'+(+c.km||0)+'"></div>'+
+-  '<div class="fc"><h4>Çalışma saatleri</h4><label class="swr" style="margin:10px 0 4px"><span>Saatler dışında otomatik kapat<small>Kapanış saatinde müşteriler sepete ekleyemez ve sipariş veremez; “kapalıyız” bilgisi görür</small></span><span class="sw"><input type="checkbox" id="sah"'+(c.autoHrs===false?'':' checked')+'><i></i></span></label><div id="hrs">'+days+'</div><button class="sm" style="margin-top:10px" onclick="hrsAll()">Pazartesi saatlerini tüm günlere uygula</button></div>'+
++  ordCfgHtml(c)+'<div class="fc"><h4>Çalışma saatleri</h4><label class="swr" style="margin:10px 0 4px"><span>Saatler dışında otomatik kapat<small>Kapanış saatinde müşteriler sepete ekleyemez ve sipariş veremez; “kapalıyız” bilgisi görür</small></span><span class="sw"><input type="checkbox" id="sah"'+(c.autoHrs===false?'':' checked')+'><i></i></span></label><div id="hrs">'+days+'</div><button class="sm" style="margin-top:10px" onclick="hrsAll()">Pazartesi saatlerini tüm günlere uygula</button></div>'+
+   '<div class="fc"><h4>Sipariş kapalıyken</h4><label class="f">Müşteriye gösterilecek mesaj</label><input id="scm" placeholder="Yoğunluk nedeniyle şu an sipariş alamıyoruz." value="'+esc(c.msg||"")+'"></div>'+
+   '<div class="fbar"><button class="btn" onclick="shopSave()"><span>Kaydet</span><span>✓</span></button></div>';
+ }
+@@ -2133,6 +2268,18 @@
+   },function(){$("sgeo").textContent="Konum alınamadı (izin verilmemiş olabilir).";},{enableHighAccuracy:true,timeout:15000});
+ }
+ function shopMap(){openMap("shop")}
++function swRow(id,t,sm,on){return '<label class="swr" style="margin-top:12px"><span>'+t+'<small>'+sm+'</small></span><span class="sw"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'><i></i></span></label>'}
++function ordCfgHtml(c){
++  var n=function(id,l,v,x){return '<div><label class="f">'+l+'</label><input id="'+id+'" type="number" min="0" inputmode="decimal" value="'+esc(v)+'" '+(x||"")+'></div>'};
++  return '<div class="fc"><h4>Ücretsiz teslimat</h4><div class="hint">Sepet bu tutarı geçince teslimat ücreti alınmaz. Müşteri sepette “Ücretsiz teslimata ₺X kaldı” çubuğunu görür ve daha fazla ürün ekler. 0 yazarsanız kapalıdır.</div><div class="g2">'+n("sfr","Ücretsiz teslimat tutarı (₺)",+c.freeFrom||0)+'<div></div></div></div>'+
++   '<div class="fc"><h4>Gel-al</h4>'+swRow("spk","Gel-al seçeneği","Müşteri siparişini dükkandan alabilir; teslimat ücreti ve mesafe sınırı uygulanmaz",c.pickup)+'<div class="g2">'+n("spd","Gel-al indirimi (%)",+c.pickDisc||0,'max="50"')+n("spm","Gel-al minimum sepet (₺)",+c.pickMin||0)+'</div></div>'+
++   '<div class="fc"><h4>İleri tarihli ve toplu sipariş</h4>'+swRow("ssc","İleri tarihli sipariş","Müşteri gün ve saat seçer. Kapalıyken de bir sonraki açılış için sipariş alınır",c.sched)+'<div class="g2">'+n("ssl","En erken (dakika sonra)",+c.schedLead||0)+n("ssd","En fazla kaç gün sonrası",+c.schedDays||3,'max="14"')+'</div><div class="g2"><div><label class="f">Saat aralığı</label><select id="sss">'+[10,15,20,30,60].map(function(v){return '<option value="'+v+'"'+((+c.schedStep||15)===v?' selected':'')+'>'+v+' dk</option>'}).join("")+'</select></div>'+n("ssb","Kapanıştan en geç (dk önce)",+c.schedLast||0)+'</div>'+
++   '<div class="hint" style="margin-top:10px">Toplu sipariş: sepette bu kadar veya daha fazla adet varsa “Hemen” seçilemez; müşteri aşağıdaki süre kadar önceden saat seçer. 0 yazarsanız kapalıdır.</div><div class="g2">'+n("sbq","Toplu sipariş adedi",+c.bulkQty||0)+n("sbl","Toplu için en erken (dk)",+c.bulkLead||120)+'</div></div>';
++}
++function readOrdCfg(){
++  var g=function(i){return+String($(i).value).replace(",",".")||0};
++  return{freeFrom:Math.max(0,g("sfr")),pickup:$("spk").checked,pickDisc:Math.min(50,Math.max(0,g("spd"))),pickMin:Math.max(0,g("spm")),sched:$("ssc").checked,schedLead:Math.max(0,Math.round(g("ssl"))),schedDays:Math.min(14,Math.max(1,Math.round(g("ssd"))||3)),schedStep:+$("sss").value||15,schedLast:Math.max(0,Math.round(g("ssb"))),bulkQty:Math.max(0,Math.round(g("sbq"))),bulkLead:Math.max(0,Math.round(g("sbl")))};
++}
+ async function shopSave(){
+   var g=function(i){return $(i).value.trim()};
+   if(!g("sn")){alert("Dükkan adı boş olamaz.");return}
+@@ -2152,6 +2299,7 @@
+   var zones=[].map.call(document.querySelectorAll("#zns .zr"),function(r){var n=function(q){return+String(r.querySelector(q).value).replace(",",".")||0};return{km:n(".zk"),min:n(".zm"),fee:n(".zf")}}).filter(function(z){return z.km>0});
+   if(zones.length&&!hasLoc){alert("Mesafe aralıkları için dükkan konumu gerekli. “Adresten bul” ya da “Şu anki konumum”u kullanın.");return}
+   var c=Object.assign({},CFG,{lat:hasLoc?+la:null,lng:hasLoc?+ln:null,km:km,shop:g("sn"),phone:ph,tel:g("stl"),addr:g("sad"),about:g("sab"),area:g("sar"),pay:g("spy"),fee:+g("sfe")||0,min:+g("smn")||0,hours:hours,msg:g("scm"),email:g("sml"),logo:SLOGO,zones:zones,minMode:g("smm")==="block"?"block":"fill",autoHrs:$("sah").checked});
++  Object.assign(c,readOrdCfg());
+   SOC.forEach(function(o){c[o[0]]=g("soc_"+o[0])});
+   if(await saveShop(c))alert("Kaydedildi.");
+ }
+@@ -2164,7 +2312,7 @@
+ }
+ function formSync(){
+   if(!FORM||!$("fn"))return;
+-  FORM.n=$("fn").value;FORM.c=$("fc").value;FORM.d=$("fd").value;FORM.p=+$("fp").value||0;FORM.e=$("fe").value;FOPT=[].map.call(document.querySelectorAll("#opr .og"),function(b){return{t:b.querySelector(".gt").value,m:+b.querySelector(".gm").value,c:[].map.call(b.querySelectorAll(".xr"),function(r){var n=r.querySelector(".cn");return n?{n:n.value,p:+r.querySelector(".cp").value||0}:null}).filter(Boolean)}});FORM.soldout=!$("fso").checked;
++  FORM.n=$("fn").value;FORM.c=$("fc").value;FORM.d=$("fd").value;FORM.p=+$("fp").value||0;FORM.e=$("fe").value;if($("fold"))FORM.old=+$("fold").value||0;if($("fup"))FORM.up=!!$("fup").checked;FOPT=[].map.call(document.querySelectorAll("#opr .og"),function(b){return{t:b.querySelector(".gt").value,m:+b.querySelector(".gm").value,c:[].map.call(b.querySelectorAll(".xr"),function(r){var n=r.querySelector(".cn");return n?{n:n.value,p:+r.querySelector(".cp").value||0}:null}).filter(Boolean)}});FORM.soldout=!$("fso").checked;
+   FEX=[].map.call(document.querySelectorAll("#exr .xr"),function(r){return [r.querySelector(".xn").value,+r.querySelector(".xp").value||0]});
+   FRM=[].map.call(document.querySelectorAll("#rmr .xr"),function(r){return r.querySelector(".rn").value});
+ }
+@@ -2206,6 +2354,8 @@
+     '<label class="f">Kategori</label><input id="fc" value="'+esc(f.c)+'" placeholder="Seçin ya da yeni yazın">'+(cats?'<div class="pk">'+cats+'</div>':'')+
+     '<label class="f">Açıklama</label><textarea id="fd" rows="2" placeholder="Müşterinin göreceği kısa açıklama">'+esc(f.d)+'</textarea>'+
+     '<div class="g2"><div><label class="f">Fiyat</label><div class="money"><input id="fp" type="number" inputmode="decimal" value="'+(+f.p||0)+'"></div></div><div><label class="f">Simge (fotoğraf yoksa)</label><input id="fe" value="'+esc(f.e)+'"></div></div>'+
++    '<div class="g2"><div><label class="f">Eski fiyat <span style="font-weight:400">(üstü çizili, isteğe bağlı)</span></label><div class="money"><input id="fold" type="number" inputmode="decimal" placeholder="Örn. 280" value="'+(+f.old>0?+f.old:"")+'"></div></div><div></div></div>'+
++    '<label class="swr" style="margin-top:12px"><span>Sepette “yanına ekle” olarak öner<small>Müşteri sepetini açınca bu ürün önerilir (içecek, yan ürün)</small></span><span class="sw"><input type="checkbox" id="fup"'+(f.up?' checked':'')+'><i></i></span></label>'+
+   '</div>'+
+   '<div class="fc"><h4>Seçenek grupları</h4><div class="hint">Müşteri sipariş verirken seçer: Porsiyon, Boyut, Acı seviyesi, Pişirme… Kendi grubunuzu ve seçeneklerinizi yazabilirsiniz; fiyat farkını “+₺” kutusuna girin.</div>'+
+     '<div id="opr">'+ogHtml()+'</div>'+
+@@ -2243,7 +2393,7 @@
+   if(!ADMIN){
+     h+='<div style="max-width:340px;margin:36px auto"><label class="f">'+(AU?'E-posta':'Kullanıcı adı')+'</label><input id="au" autocomplete="username"'+(AU?' type="email"':'')+'><label class="f">Şifre</label><input id="ap" type="password" autocomplete="current-password" onkeydown="if(event.key===\'Enter\')login()"><div style="height:14px"></div><button class="btn" onclick="login()"><span>Giriş yap</span><span>→</span></button><div id="ae" style="color:#dc2626;font-size:13px;margin-top:8px"></div></div>';
+   }else{
+-    loadOrd();var nw=ORD.filter(function(o){return o.status==="Yeni"}).length;
++    loadOrd();var nw=ORD.filter(ordLive).length;
+     h+='<div style="margin-top:8px"><span class="st '+(DB?'o':'c')+'">'+(DB?(PERR?'Veritabanı bağlı ama okuma hatası: '+PERR+' (Firestore kurallarını yayınladınız mı?)':(ORDERR?'Siparişler okunamıyor: '+ORDERR+'. Hesap: '+esc(AU&&AU.currentUser?AU.currentUser.email:'?')+' · UID: '+esc(AU&&AU.currentUser?AU.currentUser.uid:'?')+' — bu UID Firestore kurallarındaki isAdmin listesinde yazılı olmalı, sonra Publish edin.':'Canlı veritabanı bağlı · '+ORD.length+' sipariş')):'Yerel mod: veriler yalnızca bu tarayıcıda'+(WHY?' – '+WHY:''))+'</span></div>';
+     h+='<div id="cbar">'+cbarHtml()+'</div>';
+     if(!(AU&&DB))courLocal();
