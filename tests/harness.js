@@ -8,10 +8,10 @@ const pencereler = [];
 require("node:test").after(() => { pencereler.forEach((x) => { try { x.close(); } catch (e) {} }); });
 const FILE = process.env.INDEX || path.join(__dirname, "..", "public", "index.html");
 
-exports.make = function (pre) {
+exports.make = function (pre, url) {
   const html = fs.readFileSync(FILE, "utf8").replace(/<script src="[^"]+"><\/script>/g, "");
   const vc = new VirtualConsole();
-  const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true, url: "https://x.test/", virtualConsole: vc, beforeParse(w) { if (pre) pre(w); } });
+  const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true, url: url || "https://x.test/", virtualConsole: vc, beforeParse(w) { if (pre) pre(w); } });
   const w = dom.window;
   pencereler.push(w);
   w.al = []; w.opened = [];

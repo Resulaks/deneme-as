@@ -529,7 +529,7 @@ s.old{color:var(--mu);font-size:.82em;font-weight:400;margin-right:4px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js"></script>
+<script src="/firebase-config.js"></script>
 <script>
 // ====== AYARLAR: işletmeye göre değiştirin ======
 var PHONE="905XXXXXXXXX";  // WhatsApp numarası (+ ve baştaki 0 olmadan)
@@ -1600,7 +1600,7 @@ function ordDel(i){
 }
 /* --- Panel arayüzü --- */
 function openAdmin(){unlockAudio();if(!AU){try{ADMIN=sessionStorage.getItem("adm")==="1"}catch(e){}}$("adm").style.display="block";if(ADMIN)ordWatch();admDraw()}
-function closeAdmin(){$("adm").style.display="none"}
+function closeAdmin(){$("adm").style.display="none";if(admPath()){try{history.pushState(null,"","/")}catch(e){}}}
 function login(){
   unlockAudio();
   if(AU){
@@ -2864,6 +2864,16 @@ setInterval(alarmTick,ALARM_MS);
 $("minc").textContent=mincTxt();
 $("q").addEventListener("input",function(){clearTimeout(window._qt);window._qt=setTimeout(render,160)});
 render();upd();updateChip();
+/* ===== Yönetici ekranı /admin adresinden açılır; sayfada yönetici düğmesi gösterilmez ===== */
+function admPath(){return /^\/admin\/?$/i.test(location.pathname)}
+function admHideBtns(){[].forEach.call(document.querySelectorAll('[onclick*="openAdmin("]'),function(b){if(!$("adm").contains(b))b.style.display="none"})}
+function admRoute(){if(admPath())openAdmin();else if($("adm").style.display==="block")closeAdmin()}
+window.addEventListener("popstate",admRoute);
+admHideBtns();
+if(admPath()){
+  var rbm=document.createElement("meta");rbm.name="robots";rbm.content="noindex,nofollow";document.head.appendChild(rbm);
+  openAdmin();
+}
 </script>
 </body>
 </html>
