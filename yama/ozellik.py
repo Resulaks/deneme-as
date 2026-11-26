@@ -254,8 +254,8 @@ DEGISIKLIKLER=json.loads(r'''[
  ],
  [
   "ayarlar: ordCfgHtml bölümleri (Çalışma saatlerinden önce)",
-  "  '<div class=\"fc\"><h4>Çalışma saatleri</h4>",
-  "  ordCfgHtml(c)+'<div class=\"fc\"><h4>Çalışma saatleri</h4>"
+  "'<div class=\"fc\"><h4>Çalışma saatleri</h4>",
+  "ordCfgHtml(c)+'<div class=\"fc\"><h4>Çalışma saatleri</h4>"
  ],
  [
   "ayarlar: işlevler (shopSave'den önce)",

@@ -763,15 +763,16 @@ function gmErr(c){
   return '<p style="padding:14px;color:var(--mu);font-size:13px;line-height:1.5">'+t+'</p>';
 }
 function loadGMaps(){
+  if(window.__ckDecl)return Promise.reject("nokey");
   if(window.google&&google.maps&&google.maps.Map)return Promise.resolve();
   if(!GKEY)return Promise.reject("nokey");
   if(GP)return GP;
   GP=new Promise(function(res,rej){
     window.__gmInit=function(){res()};
-    window.gm_authFailure=function(){GAUTH=true;var b=$("mapbox");if(b)b.innerHTML=gmErr("auth")};
     var s=document.createElement("script");
     s.src="https://maps.googleapis.com/maps/api/js?key="+encodeURIComponent(GKEY)+"&language=tr&region=TR&callback=__gmInit";
     s.async=true;s.onerror=function(){GP=null;rej("net")};document.head.appendChild(s);
+    setTimeout(function(){if(!(window.google&&google.maps&&google.maps.Map)){GP=null;rej("timeout")}},window.__gmTimeout||8000);
   });
   return GP;
 }
@@ -791,7 +792,7 @@ async function geocode(qs,nobias){
         var req={address:qs[i],region:"TR",componentRestrictions:{country:"TR"}};
         if(sl)req.bounds=new google.maps.LatLngBounds({lat:sl.lat-.5,lng:sl.lng-.6},{lat:sl.lat+.5,lng:sl.lng+.6});
         var r=await new Promise(function(ok){G.geocode(req,function(res,st){
-          if(st==="OK"&&res&&res[0])ok(res[0]);else if(st==="ZERO_RESULTS")ok(null);else{console.warn("Geocoding:",st);ok("err")}})});
+          if(st==="OK"&&res&&res[0])ok(res[0]);else if(st==="ZERO_RESULTS")ok(null);else{if(st==="REQUEST_DENIED"||st==="OVER_QUERY_LIMIT"||st==="OVER_DAILY_LIMIT")GAUTH=true;console.warn("Geocoding:",st);ok("err")}})});
         if(r==="err"){gerr=true;break}
         if(r){var l=r.geometry.location;return{lat:l.lat(),lng:l.lng(),q:qs[i],fa:r.formatted_address||"",pm:!!r.partial_match}}
       }
@@ -838,11 +839,11 @@ function fmtAddr(a){
 function verifyBtn(p){
   readAddr(p);
   if(!ADDR.il&&!ADDR.ilce&&!ADDR.mah&&!ADDR.sok){alert("Önce il, ilçe, mahalle, sokak ve bina no alanlarını doldurun.");return}
-  if(GKEY&&!GAUTH)openMap("addr",p,false,true);else verifyAddr(p);
+  if(!window.__noMap)openMap("addr",p,false,true);else verifyAddr(p);
 }
 async function mapTyped(){
   var e=$("maddr"),line=fmtAddr(ADDR);
-  if(e)e.innerHTML='<span style="color:var(--mu)">🔎 Adresiniz Google Haritalar’da aranıyor…<br><b>'+esc(line)+'</b></span>';
+  if(e)e.innerHTML='<span style="color:var(--mu)">🔎 Adresiniz haritada aranıyor…<br><b>'+esc(line)+'</b></span>';
   var m=ADDR.mah?(/mah/i.test(ADDR.mah)?ADDR.mah:ADDR.mah+" Mahallesi"):"";
   var full=[ADDR.sok?ADDR.sok+(ADDR.bina?" No:"+ADDR.bina:""):"",m,ADDR.ilce,ADDR.il,"Türkiye"].filter(Boolean).join(", ");
   var qs=[full].concat(addrQueries(ADDR)).filter(function(x,i,a){return a.indexOf(x)===i});
@@ -864,7 +865,7 @@ async function reverseFill(pf,keep){
 }
 function useGps(p){
   readAddr(p);
-  if(GKEY&&!GAUTH){openMap("addr",p,true);return}   /* haritayı aç, konuma git, adresi doldur */
+  if(!window.__noMap){openMap("addr",p,true);return}   /* haritayı aç, konuma git, adresi doldur */
   if(!navigator.geolocation){alert("Tarayıcınız konum özelliğini desteklemiyor.");return}
   VBUSY=true;covUI();
   navigator.geolocation.getCurrentPosition(function(pos){
@@ -957,6 +958,46 @@ function parseLatLng(t){
   if(!m)return null;var la=+m[1],ln=+m[2];
   return(Math.abs(la)<=90&&Math.abs(ln)<=180)?{lat:la,lng:ln}:null;
 }
+/* ===== YEDEK HARİTA: Google çalışmazsa OpenStreetMap (Leaflet) ===== */
+var LFP=null;
+function loadLeaflet(){
+  if(window.L&&L.map)return Promise.resolve();
+  if(LFP)return LFP;
+  LFP=new Promise(function(res,rej){
+    var l=document.createElement("link");l.rel="stylesheet";l.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";document.head.appendChild(l);
+    var s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+    s.onload=function(){res()};s.onerror=function(){LFP=null;rej("net")};document.head.appendChild(s);
+    setTimeout(function(){if(!(window.L&&L.map)){LFP=null;rej("timeout")}},window.__lfTimeout||10000);
+  });
+  return LFP;
+}
+function llo(la,lo){return{lat:function(){return la},lng:function(){return lo}}}
+/* Leaflet'i, haritanın geri kalan kodunun beklediği Google benzeri MAP/MK yüzeyiyle sarar */
+function leafBuild(mode,c,z,sl){
+  var box=$("mapbox");box.innerHTML="";
+  var raw=L.map(box,{zoomControl:true}).setView([c.lat,c.lng],z);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(raw);
+  if(mode==="addr"&&covOn()&&sl){
+    L.circle([sl.lat,sl.lng],{radius:(+CFG.km)*1000,color:"#15803d",weight:2,fillColor:"#16a34a",fillOpacity:.08,interactive:false}).addTo(raw);
+    L.circleMarker([sl.lat,sl.lng],{radius:7,color:"#0f172a",weight:2,fillColor:"#facc15",fillOpacity:1,interactive:false}).addTo(raw);
+  }
+  var mk=L.marker([c.lat,c.lng],{draggable:true}).addTo(raw);
+  MAP={__leaf:true,raw:raw,setCenter:function(p){raw.setView([p.lat,p.lng],raw.getZoom())},setZoom:function(zz){raw.setZoom(zz)},addListener:function(ev,fn){if(ev==="click")raw.on("click",function(e){fn({latLng:llo(e.latlng.lat,e.latlng.lng)})})}};
+  MK={raw:mk,setPosition:function(p){var la=typeof p.lat==="function"?p.lat():p.lat,lo=typeof p.lng==="function"?p.lng():p.lng;mk.setLatLng([la,lo])},getPosition:function(){var q=mk.getLatLng();return llo(q.lat,q.lng)},addListener:function(ev,fn){if(ev==="dragend")mk.on("dragend",fn)}};
+  setTimeout(function(){try{raw.invalidateSize()}catch(e){}},80);
+}
+/* Harita açıkken Google yetki hatası verirse aynı konumda OpenStreetMap'e geç */
+async function mapToLeaflet(){
+  var ll=null;try{if(MK)ll=mkLL()}catch(e){}
+  var mode=MCFG&&MCFG.mode,sl=shopLoc(),c=ll||sl||{lat:39.0,lng:35.0};
+  try{await loadLeaflet()}catch(e){var b=$("mapbox");if(b)b.innerHTML=gmErr("net");return}
+  MAP=null;MK=null;leafBuild(mode,c,ll?17:(sl?14:6),sl);
+  MK.addListener("dragend",function(){mapMoved();mapPreview()});
+  MAP.addListener("click",function(e){MK.setPosition(e.latLng);mapMoved();mapPreview()});
+  mapMoved();mapPreview();
+  var e2=$("maddr");if(e2&&!e2.innerHTML)e2.innerHTML='<small style="color:var(--mu)">Google Haritalar kullanılamıyor; OpenStreetMap haritası gösteriliyor.</small>';
+}
+window.gm_authFailure=function(){GAUTH=true;if($("ov5")&&$("ov5").style.display==="flex"&&$("mapbox"))mapToLeaflet()};
 async function openMap(mode,p,auto,typed){
   var st=null;
   if(mode==="addr"){readAddr(p);if(ADDR.lat!=null)st={lat:+ADDR.lat,lng:+ADDR.lng}}
@@ -970,15 +1011,24 @@ async function openMap(mode,p,auto,typed){
     '<div style="display:flex;gap:6px"><input id="gmlink" style="flex:1;min-width:0" placeholder="Google Haritalar bağlantısı veya 40.91, 38.70"><button class="sm" onclick="mapLink()">Uygula</button></div>'+
     '<button class="btn" style="margin-top:12px" onclick="mapUse()"><span>Bu konumu kullan</span><span>✓</span></button>';
   $("ov5").style.display="flex";
-  try{await loadGMaps()}catch(e){$("mapbox").innerHTML=gmErr(e);return}
-  if(GAUTH){$("mapbox").innerHTML=gmErr("auth");return}
+  var gok=true;try{await loadGMaps()}catch(e){gok=false}
+  if(GAUTH)gok=false;
   var sl=shopLoc(),c=st||sl||{lat:39.0,lng:35.0},z=st?17:(sl?14:6);
-  MAP=new google.maps.Map($("mapbox"),{center:c,zoom:z,streetViewControl:false,mapTypeControl:false,fullscreenControl:false,clickableIcons:false,gestureHandling:"greedy"});
-  if(mode==="addr"&&covOn()){
-    new google.maps.Circle({map:MAP,center:sl,radius:(+CFG.km)*1000,strokeColor:"#15803d",strokeWeight:2,fillColor:"#16a34a",fillOpacity:.08,clickable:false});
-    new google.maps.Marker({map:MAP,position:sl,title:SHOP,clickable:false,icon:{path:google.maps.SymbolPath.CIRCLE,scale:7,fillColor:"#facc15",fillOpacity:1,strokeColor:"#0f172a",strokeWeight:2}});
+  if(gok){
+    MAP=new google.maps.Map($("mapbox"),{center:c,zoom:z,streetViewControl:false,mapTypeControl:false,fullscreenControl:false,clickableIcons:false,gestureHandling:"greedy"});
+    if(mode==="addr"&&covOn()){
+      new google.maps.Circle({map:MAP,center:sl,radius:(+CFG.km)*1000,strokeColor:"#15803d",strokeWeight:2,fillColor:"#16a34a",fillOpacity:.08,clickable:false});
+      new google.maps.Marker({map:MAP,position:sl,title:SHOP,clickable:false,icon:{path:google.maps.SymbolPath.CIRCLE,scale:7,fillColor:"#facc15",fillOpacity:1,strokeColor:"#0f172a",strokeWeight:2}});
+    }
+    MK=new google.maps.Marker({map:MAP,position:c,draggable:true});
+  }else{
+    try{await loadLeaflet()}catch(e){
+      window.__noMap=true;
+      if(auto){closeMap();useGps(p);return}
+      $("mapbox").innerHTML=gmErr("net");return}
+    leafBuild(mode,c,z,sl);
+    var m2=$("maddr");if(m2)m2.innerHTML='<small style="color:var(--mu)">'+(GKEY?"Google Haritalar kullanılamıyor; OpenStreetMap haritası gösteriliyor.":"OpenStreetMap haritası")+'</small>';
   }
-  MK=new google.maps.Marker({map:MAP,position:c,draggable:true});
   MK.addListener("dragend",function(){mapMoved();mapPreview()});
   MAP.addListener("click",function(e){MK.setPosition(e.latLng);mapMoved();mapPreview()});
   mapMoved();
@@ -1010,7 +1060,7 @@ function mapGps(){
 }
 var mpt=null,mps=0;
 function mapPreview(){
-  clearTimeout(mpt);if(!GKEY||GAUTH||!MK)return;
+  clearTimeout(mpt);if(!MK)return;
   var my=++mps;mpt=setTimeout(async function(){
     if(!MK)return;var ll=mkLL(),o=await revGeo(ll.lat,ll.lng);
     if(my!==mps||!MK)return;var e=$("maddr");if(!e)return;
@@ -1024,7 +1074,7 @@ function mapLink(){
   if(!c){alert(/goo\.gl|maps\.app/i.test(t)?"Kısa Google Haritalar bağlantısı çözülemiyor. Konuma uzun basıp çıkan koordinatı (örn. 40.91, 38.70) ya da uzun bağlantıyı yapıştırın.":"Bağlantıdan konum okunamadı. Koordinat (örn. 40.91, 38.70) ya da uzun Google Haritalar bağlantısı yapıştırın.");return}
   mapGo(c.lat,c.lng);
 }
-function closeMap(){$("ov5").style.display="none";MAP=null;MK=null}
+function closeMap(){$("ov5").style.display="none";if(MAP&&MAP.__leaf){try{MAP.raw.remove()}catch(e){}}MAP=null;MK=null}
 function mapUse(){
   if(!MK)return;var ll=mkLL();
   if(MCFG.mode==="shop"){$("slat").value=ll.lat.toFixed(6);$("slng").value=ll.lng.toFixed(6);$("sgeo").textContent="Konum haritadan seçildi. Kaydet’e basın.";closeMap();return}
@@ -1047,7 +1097,7 @@ function gcands(rs){
   });
   return out;
 }
-function gRev(lat,lng){return new Promise(function(ok){try{new google.maps.Geocoder().geocode({location:{lat:lat,lng:lng},language:"tr"},function(r,st){ok(st==="OK"?r:null)})}catch(e){ok(null)}})}
+function gRev(lat,lng){return new Promise(function(ok){try{new google.maps.Geocoder().geocode({location:{lat:lat,lng:lng},language:"tr"},function(r,st){if(st==="REQUEST_DENIED"||st==="OVER_QUERY_LIMIT"||st==="OVER_DAILY_LIMIT")GAUTH=true;ok(st==="OK"?r:null)})}catch(e){ok(null)}})}
 function ringPts(lat,lng,m,n,rot){
   var out=[],dl=m/111320,dg=m/(111320*Math.cos(lat*Math.PI/180));
   for(var i=0;i<n;i++){var a=rot+i*2*Math.PI/n;out.push([lat+dl*Math.sin(a),lng+dg*Math.cos(a)])}
@@ -1103,8 +1153,7 @@ async function revGeo(lat,lng,deep){
   var strip=function(x){return String(x||"").replace(/\s*(Mahallesi|Mah\.?)$/i,"").trim()};
   try{
     if(GKEY&&!GAUTH){
-      await loadGMaps();
-      var rs=await gRev(+lat,+lng);
+      var rs=null;try{await loadGMaps();rs=await gRev(+lat,+lng)}catch(ge){rs=null}
       if(rs){
         o.il=gcomp(rs,["administrative_area_level_1"]);
         o.ilce=gcomp(rs,["administrative_area_level_2","locality"]);
@@ -2674,7 +2723,7 @@ function shopHtml(){
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="sm" onclick="shopGeo()">🔎 Adresten bul</button><button class="sm" onclick="shopGps()">📍 Şu anki konumum</button><button class="sm" onclick="shopMap()">🗺 Haritadan seç</button></div>'+
     '<div id="sgeo" style="font-size:13px;color:var(--mu);margin-top:6px"></div>'+
     '<label class="f">Teslimat yarıçapı (km) — 0 yazarsanız sınır olmaz</label><input id="skm" type="number" min="0" step="0.5" value="'+(+c.km||0)+'"></div>'+
-  ordCfgHtml(c)+'<div class="fc"><h4>Çalışma saatleri</h4><label class="swr" style="margin:10px 0 4px"><span>Saatler dışında otomatik kapat<small>Kapanış saatinde müşteriler sepete ekleyemez ve sipariş veremez; “kapalıyız” bilgisi görür</small></span><span class="sw"><input type="checkbox" id="sah"'+(c.autoHrs===false?'':' checked')+'><i></i></span></label><div id="hrs">'+days+'</div><button class="sm" style="margin-top:10px" onclick="hrsAll()">Pazartesi saatlerini tüm günlere uygula</button></div>'+
+  ordCfgHtml(c)+ckCfgHtml(c)+'<div class="fc"><h4>Çalışma saatleri</h4><label class="swr" style="margin:10px 0 4px"><span>Saatler dışında otomatik kapat<small>Kapanış saatinde müşteriler sepete ekleyemez ve sipariş veremez; “kapalıyız” bilgisi görür</small></span><span class="sw"><input type="checkbox" id="sah"'+(c.autoHrs===false?'':' checked')+'><i></i></span></label><div id="hrs">'+days+'</div><button class="sm" style="margin-top:10px" onclick="hrsAll()">Pazartesi saatlerini tüm günlere uygula</button></div>'+
   '<div class="fc"><h4>Sipariş kapalıyken</h4><label class="f">Müşteriye gösterilecek mesaj</label><input id="scm" placeholder="Yoğunluk nedeniyle şu an sipariş alamıyoruz." value="'+esc(c.msg||"")+'"></div>'+
   '<div class="fbar"><button class="btn" onclick="shopSave()"><span>Kaydet</span><span>✓</span></button></div>';
 }
@@ -2716,6 +2765,13 @@ function readOrdCfg(){
   var g=function(i){return+String($(i).value).replace(",",".")||0};
   return{freeFrom:Math.max(0,g("sfr")),pickup:$("spk").checked,pickDisc:Math.min(50,Math.max(0,g("spd"))),pickMin:Math.max(0,g("spm")),sched:$("ssc").checked,schedLead:Math.max(0,Math.round(g("ssl"))),schedDays:Math.min(14,Math.max(1,Math.round(g("ssd"))||3)),schedStep:+$("sss").value||15,schedLast:Math.max(0,Math.round(g("ssb"))),bulkQty:Math.max(0,Math.round(g("sbq"))),bulkLead:Math.max(0,Math.round(g("sbl")))};
 }
+function ckSw(id,t,sm,on){return '<label class="swr" style="margin-top:12px"><span>'+t+'<small>'+sm+'</small></span><span class="sw"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'><i></i></span></label>'}
+function ckCfgHtml(c){
+  return '<div class="fc"><h4>Çerez onayı</h4><div class="hint">Ziyaretçiye çerez ve yerel depolama onay penceresi gösterilir. Yönetici ekranında (/admin) hiç gösterilmez. <b>Uyarı:</b> Siteyi kullanmayı çerez kabulüne bağlamak (çerez duvarı), KVKK çerez rehberi kapsamında geçerli rıza sayılmayabilir; yalnızca zorunlu depolama kullanıyorsanız engellemeye gerek olmayabilir. Karar vermeden önce avukatınıza danışın.</div>'+
+   ckSw("sck","Çerez onay penceresi göster","Kapalıysa pencere hiç çıkmaz",c.ckOn!==false)+
+   ckSw("scb","Kabul etmeyenlerin siteyi kullanmasını engelle","Kapalıysa kabul etmeyenler siteyi kullanabilir; yalnızca Google Haritalar kapatılır (yedek harita kullanılır)",c.ckBlock!==false)+'</div>';
+}
+function readCkCfg(){return{ckOn:$("sck").checked,ckBlock:$("scb").checked}}
 async function shopSave(){
   var g=function(i){return $(i).value.trim()};
   if(!g("sn")){alert("Dükkan adı boş olamaz.");return}
@@ -2736,6 +2792,7 @@ async function shopSave(){
   if(zones.length&&!hasLoc){alert("Mesafe aralıkları için dükkan konumu gerekli. “Adresten bul” ya da “Şu anki konumum”u kullanın.");return}
   var c=Object.assign({},CFG,{lat:hasLoc?+la:null,lng:hasLoc?+ln:null,km:km,shop:g("sn"),phone:ph,tel:g("stl"),addr:g("sad"),about:g("sab"),area:g("sar"),pay:g("spy"),fee:+g("sfe")||0,min:+g("smn")||0,hours:hours,msg:g("scm"),email:g("sml"),logo:SLOGO,zones:zones,minMode:g("smm")==="block"?"block":"fill",autoHrs:$("sah").checked});
   Object.assign(c,readOrdCfg());
+  Object.assign(c,readCkCfg());
   SOC.forEach(function(o){c[o[0]]=g("soc_"+o[0])});
   if(await saveShop(c))alert("Kaydedildi.");
 }
@@ -2862,6 +2919,45 @@ if(FBON()){if(!DB)pFallback();else setTimeout(pFallback,8000)}
 HRSOK=!FBON();trkWatch();trkRender();orbtn();modeIcon();applyClosed();
 setInterval(alarmTick,ALARM_MS);
 $("minc").textContent=mincTxt();
+/* ===== Çerez onayı: kabul / kabul etmiyorum; kabul etmeyenler (ayarlıysa) siteyi kullanamaz ===== */
+var ckAdm=/^\/admin\/?$/i.test(location.pathname);
+function ckRead(){try{var v=JSON.parse(localStorage.getItem("cck")||"null");if(v&&Date.now()-v.t<365*864e5)return v}catch(e){}return null}
+function ckOn(){return !(CFG&&CFG.ckOn===false)}
+function ckBlockOn(){return !(CFG&&CFG.ckBlock===false)}
+function ckSave(a){try{localStorage.setItem("cck",JSON.stringify({a:a,t:Date.now()}))}catch(e){}}
+function ckInit(){
+  var st=document.createElement("style");
+  st.textContent='#ckb{position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;padding:16px}'+
+   '#ckb .ckc,#ckwall .ckc{background:var(--card,#fff);color:var(--tx,#111);border-radius:16px;max-width:460px;width:100%;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.35);line-height:1.5}'+
+   '#ckb .ckc b.t,#ckwall .ckc b.t{display:block;font-size:17px;margin-bottom:6px}#ckb .ckc small,#ckwall .ckc small{color:var(--mu,#666);display:block;margin:6px 0 12px}'+
+   '.ckbt{display:flex;gap:10px;flex-wrap:wrap}.ckbt button{flex:1;min-width:140px;padding:12px;border-radius:12px;border:1px solid var(--br,#ccc);background:var(--card,#fff);color:var(--tx,#111);font:inherit;font-weight:600;cursor:pointer}'+
+   '.ckbt button.ok{background:var(--ac,#e11d48);color:#fff;border-color:transparent}'+
+   '#ckwall{position:fixed;inset:0;z-index:99999;background:var(--bg,var(--card,#fff));display:none;align-items:center;justify-content:center;padding:24px;text-align:center}'+
+   'body.ckblock>*:not(#ckwall){display:none!important}';
+  document.head.appendChild(st);
+  var b=document.createElement("div");b.id="ckb";b.setAttribute("role","dialog");b.setAttribute("aria-modal","true");
+  b.innerHTML='<div class="ckc"><b class="t">🍪 Çerezler ve yerel depolama</b><span id="ckt"></span><small>Sepetinizi ve adresinizi bu cihazda saklamak, siparişinizi takip etmek ve harita hizmetlerini sunmak için kullanılır.</small><div class="ckbt"><button class="ok" onclick="ckAccept()">Kabul et</button><button onclick="ckDecline()">Kabul etmiyorum</button></div></div>';
+  var w=document.createElement("div");w.id="ckwall";w.setAttribute("role","alertdialog");
+  w.innerHTML='<div class="ckc"><b class="t">⛔ Çerezleri kabul etmediniz</b>Siparişinizi verebilmek için çerez ve yerel depolama kullanımını kabul etmeniz gerekiyor. Kabul etmezseniz siteyi kullanamazsınız.<div class="ckbt" style="margin-top:14px"><button class="ok" onclick="ckAccept()">Kabul et ve devam et</button><button onclick="ckLeave()">Siteden ayrıl</button></div></div>';
+  document.body.appendChild(b);document.body.appendChild(w);
+}
+function ckUI(){
+  var b=$("ckb"),w=$("ckwall");if(!b||!w)return;
+  var st=ckRead(),hide=function(){b.style.display="none";w.style.display="none";document.body.classList.remove("ckblock")};
+  if(ckAdm||!ckOn()){window.__ckDecl=false;hide();return}
+  window.__ckDecl=!!(st&&st.a===0);
+  $("ckt").textContent=ckBlockOn()?"Bu siteyi kullanabilmek için kabul etmeniz gerekir.":"Kabul etmezseniz harita için Google hizmetleri kapatılır; site yine de kullanılabilir.";
+  if(st&&st.a===1){hide();return}
+  if(st&&st.a===0){
+    if(ckBlockOn()){b.style.display="none";w.style.display="flex";document.body.classList.add("ckblock")}else hide();
+    return;
+  }
+  b.style.display="flex";w.style.display="none";document.body.classList.remove("ckblock");
+}
+function ckAccept(){ckSave(1);ckUI()}
+function ckDecline(){ckSave(0);ckUI()}
+function ckLeave(){try{if(history.length>1)history.back();else location.replace("about:blank")}catch(e){location.replace("about:blank")}}
+ckInit();ckUI();setInterval(ckUI,2000);
 $("q").addEventListener("input",function(){clearTimeout(window._qt);window._qt=setTimeout(render,160)});
 render();upd();updateChip();
 /* ===== Yönetici ekranı /admin adresinden açılır; sayfada yönetici düğmesi gösterilmez ===== */
