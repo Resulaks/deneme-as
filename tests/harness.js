@@ -8,8 +8,18 @@ const pencereler = [];
 require("node:test").after(() => { pencereler.forEach((x) => { try { x.close(); } catch (e) {} }); });
 const FILE = process.env.INDEX || path.join(__dirname, "..", "public", "index.html");
 
+// Sayfanın tüm kaynak kodu: index.html + ona bağlı yerel .js dosyaları (kod tek dosyada da, parçalara bölünmüş de olsa çalışır)
+exports.kaynak = function () {
+  const html = fs.readFileSync(FILE, "utf8"), dir = path.dirname(FILE); let t = html;
+  for (const m of html.matchAll(/<script src="([^"]+)"/g)) {
+    const src = m[1]; if (/^(https?:)?\/\//.test(src) || /firebase-config/.test(src)) continue;
+    try { t += "\n" + fs.readFileSync(path.join(dir, src.replace(/^\//, "").split("?")[0]), "utf8"); } catch (e) {}
+  }
+  return t;
+};
+
 exports.make = function (pre, url) {
-  const html = fs.readFileSync(FILE, "utf8").replace(/<script src="[^"]+"><\/script>/g, "");
+  const html = fs.readFileSync(FILE, "utf8");
   const vc = new VirtualConsole();
   const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true, url: url || "https://x.test/", virtualConsole: vc, beforeParse(w) { if (pre) pre(w); } });
   const w = dom.window;
@@ -20,7 +30,15 @@ exports.make = function (pre, url) {
   w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = function () {};
   w.fetch = async () => ({ json: async () => [] });
   Object.defineProperty(w.navigator, "geolocation", { value: { getCurrentPosition: (ok) => ok({ coords: { latitude: 40.9, longitude: 38.7 } }) } });
-  [...w.document.querySelectorAll("script")].map((s) => s.textContent).filter(Boolean).forEach((c) => w.eval(c));
+  // Betikleri belge sırasıyla çalıştırır: satır içi olanlar ve yerel dosyalar (/js/...). Dış (CDN) ve firebase-config.js yüklenmez.
+  const dir = path.dirname(FILE);
+  [...w.document.querySelectorAll("script")].forEach((sc) => {
+    const src = sc.getAttribute("src");
+    if (src) {
+      if (/^(https?:)?\/\//.test(src) || /firebase-config\.js/.test(src)) return;
+      w.eval(fs.readFileSync(path.join(dir, src.replace(/^\//, "").split("?")[0]), "utf8"));
+    } else if (sc.textContent) w.eval(sc.textContent);
+  });
   return w;
 };
 // Çalışma saatlerini 7/24 yapar (testler hangi saatte çalışırsa çalışsın dükkan açık olsun)

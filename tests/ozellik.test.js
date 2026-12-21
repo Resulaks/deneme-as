@@ -289,7 +289,7 @@ test("gel-al/zaman seçimi sitenin açık-koyu tema ayarını bozmaz", () => {
 });
 test("yeni yardımcı fonksiyon adları sitedeki mevcut adlarla çakışmaz (her biri tek tanım)", () => {
   const fs = require("fs"), path = require("path");
-  const src = fs.readFileSync(process.env.INDEX || path.join(__dirname, "..", "public", "index.html"), "utf8");
+  const src = require("./harness").kaynak();
   for (const n of ["zp2", "setOrdType", "setWhen", "setDay", "slotsFor", "dayWin", "dayLbl", "atTxt", "slotHtml", "ordModeHtml", "pickForm", "baseFee", "freeBarHtml", "suggItems", "suggHtml", "quickAdd", "stLabel", "modeBar", "ordLive", "ordAck", "swRow", "ordCfgHtml", "readOrdCfg", "isPick", "pickOn", "schedOn", "bulkOn", "leadMin", "mustSched"])
     assert.equal((src.match(new RegExp("function " + n + "\\(", "g")) || []).length, 1, n + " birden fazla tanımlı");
 });
